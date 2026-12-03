@@ -563,6 +563,37 @@ describe('UsersService', () => {
         );
       });
 
+      it('tells a pending account its deadline instead of signing a token', async () => {
+        const scheduledFor = new Date('2026-12-10T10:15:00.000Z');
+        repository.findOne.mockResolvedValue(
+          buildUser({
+            id: 3,
+            password: 'hashed',
+            email_verified: 1,
+            auth_version: 4,
+            deletion_scheduled_for: scheduledFor,
+          }),
+        );
+
+        const refusal = await service.login({ email: 'a@b.com', password: 'right' }).catch((error: unknown) => error);
+
+        expect(refusal).toBeInstanceOf(HttpException);
+        expect((refusal as HttpException).getStatus()).toBe(403);
+        expect((refusal as HttpException).getResponse()).toMatchObject({
+          code: 'ACCOUNT_DELETION_PENDING',
+          scheduled_for: scheduledFor,
+        });
+        expect(dataSource.transaction).not.toHaveBeenCalled();
+      });
+
+      it('refuses with the deadline when deletion was requested after the check', async () => {
+        lockedUser.getOne.mockResolvedValue({ ...user, auth_version: 5, deletion_scheduled_for: new Date() });
+
+        await expect(service.login({ email: 'a@b.com', password: 'right' })).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'ACCOUNT_DELETION_PENDING' }),
+        });
+      });
+
       it('refuses when the user was deleted after the check', async () => {
         lockedUser.getOne.mockResolvedValue(null);
 

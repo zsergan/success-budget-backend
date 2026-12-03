@@ -14,6 +14,7 @@ import type { VerifyUserDto } from './dto/verify-user.dto';
 import type { UpdateProfileDto } from './dto/update-profile.dto';
 import type { ChangePasswordDto } from './dto/change-password.dto';
 import { credentialRetryAfter, withFailedCredential } from './credential-attempts';
+import { lockUser } from './user-lock';
 import { ConfirmationCodesService } from '@modules/confirmation-codes/confirmation-codes.service';
 import { MailService } from '@modules/mail/mail.service';
 import { createDefaultCategories, createSpaceWithOwner } from '@modules/spaces/space-setup';
@@ -38,6 +39,11 @@ export class UsersService {
     private readonly confirmationCodesService: ConfirmationCodesService,
     private readonly mailService: MailService,
   ) {}
+
+  // Callers sign under the user's lock, with the auth_version read there.
+  issueAccessToken(user: User): string {
+    return this.generateAccessToken(user);
+  }
 
   private generateAccessToken(user: User): string {
     const jwtSecret = this.configService.getOrThrow('JWT_SECRET', { infer: true });
@@ -201,12 +207,18 @@ export class UsersService {
       throw new ApiException('EMAIL_NOT_VERIFIED', HttpStatus.FORBIDDEN);
     }
 
+    assertNotPendingDeletion(user);
+
     // The token is signed under the user's shared lock, and only if the
     // checked password is still current: a password reset holds the
     // exclusive lock, so a login racing it either finishes first and its
     // session is revoked, or sees the new password and is refused.
     return this.dataSource.transaction(async (manager) => {
       const current = await this.lockUser(manager, user.id, 'pessimistic_read');
+
+      if (current && current.password === user.password) {
+        assertNotPendingDeletion(current);
+      }
 
       if (!current || current.password !== user.password || current.auth_version !== user.auth_version) {
         throw new ApiException('INVALID_CREDENTIALS', HttpStatus.UNAUTHORIZED);
@@ -245,6 +257,22 @@ export class UsersService {
         .update(userId, { password, password_changed_at: now, auth_version: current.auth_version + 1 });
       await endPasswordResetChallenges(manager, userId, now);
     });
+  }
+
+  // The account with this email and password, for flows that sign in
+  // without an access token. An unknown email costs the same bcrypt
+  // comparison as a known one.
+  async authenticate(email: string, password: string, rejection: HttpException): Promise<User> {
+    const user = await this.findByEmail(email);
+
+    if (!user) {
+      await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
+      throw rejection;
+    }
+
+    await this.checkPassword(user, password, rejection);
+
+    return user;
   }
 
   // Compares a password the account's owner entered, under the account's
@@ -320,12 +348,12 @@ export class UsersService {
     });
   }
 
-  private async lockUser(
+  private lockUser(
     manager: EntityManager,
     userId: number,
     mode: 'pessimistic_read' | 'pessimistic_write' = 'pessimistic_write',
   ): Promise<User | null> {
-    return manager.createQueryBuilder(User, 'user').setLock(mode).where('user.id = :userId', { userId }).getOne();
+    return lockUser(manager, userId, mode);
   }
 
   // email_verified is set in the same transaction as the starter data, so
@@ -355,5 +383,15 @@ export class UsersService {
 export function assertCurrentSession(user: User | null, authVersion: number): asserts user is User {
   if (!user || user.auth_version !== authVersion || user.deletion_scheduled_for !== null) {
     throw new UnauthorizedException();
+  }
+}
+
+// Revealed only after the password was verified.
+function assertNotPendingDeletion(user: User): void {
+  if (user.deletion_scheduled_for !== null) {
+    throw new ApiException('ACCOUNT_DELETION_PENDING', HttpStatus.FORBIDDEN, {
+      scheduled_for: user.deletion_scheduled_for,
+      server_time: new Date(),
+    });
   }
 }

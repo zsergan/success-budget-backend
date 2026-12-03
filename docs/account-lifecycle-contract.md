@@ -15,7 +15,7 @@ UTC with milliseconds (`2026-12-03T10:15:00.000Z`).
 | ------------------------------------------------------------ | ----------- |
 | `PATCH /users/profile`, `password_changed_at`, `joined_at`   | implemented |
 | `POST /users/password-change`                                | implemented |
-| Deletion sessions, status, scheduling, cancellation          | planned     |
+| Deletion sessions, status, scheduling, cancellation          | implemented |
 | Final deletion (immediate and the due-deletion job)          | planned     |
 | Lifecycle emails, `/delete-account` page, backup reconciling | planned     |
 
@@ -34,7 +34,8 @@ Transitions:
   `seven_days`. `scheduled_for` is exactly 7 × 24 hours after the server
   accepted the request (`requested_at`), independent of any time zone or
   daylight saving change. Every access token of the account ends, and so
-  does every other deletion session.
+  do every other deletion session and any password reset code or
+  `reset_token` in flight (a new reset can be requested).
 - `active` or `pending` → `deleted`: `request` with `immediate`.
 - `pending` → `active`: `POST /users/account-deletion/cancel` while
   `server_time < scheduled_for`. It returns a new access token; tokens from
@@ -490,6 +491,6 @@ Part of the [lock order table](transactions-contract.md#one-db-transaction-per-w
 | Password change         | user (X), the user's password reset challenges (X)                                                                                                                                                           |
 | Wrong password counted  | user (X)                                                                                                                                                                                                     |
 | Deletion session create | user (S), then the new session                                                                                                                                                                               |
-| Deletion schedule       | user (X), session (X)                                                                                                                                                                                        |
+| Deletion schedule       | user (X), session (X), the user's password reset challenges (X)                                                                                                                                              |
 | Deletion cancel         | user (X), session (X)                                                                                                                                                                                        |
 | Final deletion          | member rows (X, ascending id), spaces (X, ascending id), set checked; invitations to the address (X, ascending id); the account's idempotency keys (X); user (X), set checked again; then the rows it writes |

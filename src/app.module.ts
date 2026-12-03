@@ -20,6 +20,7 @@ import { InvitePageModule } from '@modules/invite-page/invite-page.module';
 import { StatisticsModule } from '@modules/statistics/statistics.module';
 import { HealthModule } from '@modules/health/health.module';
 import { PasswordResetModule } from '@modules/password-reset/password-reset.module';
+import { AccountDeletionModule } from '@modules/account-deletion/account-deletion.module';
 import { RetiredRoutesModule } from '@modules/retired-routes/retired-routes.module';
 import { JwtStrategy } from '@shared/strategies/jwt.strategy';
 import { JwtAuthGuard } from '@shared/guards/jwt-auth.guard';
@@ -41,6 +42,7 @@ import { SchemaCheck } from './database/schema-check';
     HealthModule,
     UsersModule,
     PasswordResetModule,
+    AccountDeletionModule,
     CategoriesModule,
     TransactionsModule,
     CurrenciesModule,

@@ -6,6 +6,8 @@ import { Logger, LoggerErrorInterceptor } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import { configureApp, isSwaggerEnabled } from './app.config';
 import type { EnvironmentVariables } from './config/env.validation';
+import { DELETION_SESSION_SECURITY } from './modules/account-deletion/account-deletion.controller';
+import { DELETION_TOKEN_HEADER } from './modules/account-deletion/account-deletion.constants';
 
 async function bootstrap() {
   // bufferLogs holds Nest's own bootstrap-time log lines until useLogger()
@@ -30,6 +32,7 @@ async function bootstrap() {
       )
       .setVersion('1.0')
       .addBearerAuth()
+      .addApiKey({ type: 'apiKey', in: 'header', name: DELETION_TOKEN_HEADER }, DELETION_SESSION_SECURITY)
       .build();
     const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
     SwaggerModule.setup('docs', app, swaggerDocument);

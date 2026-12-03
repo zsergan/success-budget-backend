@@ -5,7 +5,7 @@ import { DataSource, Repository } from 'typeorm';
 import { SpaceMember } from '@entities/space-member.entity';
 import { SpaceInviteEmailStatus, SpaceRole } from '@shared/enums';
 import type { WithRelations } from '@shared/types';
-import { runWriteTransaction, withRelations } from '@shared/utils';
+import { pickSuccessor, runWriteTransaction, withRelations } from '@shared/utils';
 import { ApiException } from '@shared/api.exception';
 import { SpaceAccessService } from '@modules/space-access/space-access.service';
 import { SpacesService } from './spaces.service';
@@ -129,9 +129,7 @@ export class SpaceMembersService {
         return;
       }
 
-      const [successor] = members
-        .filter((member) => member.id !== actor.id)
-        .sort((a, b) => a.created_at.getTime() - b.created_at.getTime() || a.id - b.id);
+      const successor = pickSuccessor(members, actor.user_id);
 
       if (!successor) {
         await this.spacesService.removeOwned(manager, locked);
