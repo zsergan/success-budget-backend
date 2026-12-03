@@ -17,6 +17,13 @@ export const NEW_PASSWORD_MIN_LENGTH = 8;
 // bcrypt ignores everything past the first 72 bytes
 export const NEW_PASSWORD_MAX_BYTES = 72;
 
+// Wrong passwords per account, counted by password change and deletion
+// session creation together in a fixed window.
+export const CREDENTIAL_ATTEMPTS = {
+  WINDOW_MS: 1000 * 60 * 60, // 1 hour
+  MAX_FAILED: 10,
+};
+
 // temporary defaults, not a considered business limit - revisit later
 export const SPACE_LIMITS = {
   MAX_MEMBERS_PER_SPACE: 20,

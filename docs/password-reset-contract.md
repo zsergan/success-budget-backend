@@ -45,6 +45,15 @@ this API existed keep working until the account's first reset. Signing in
 again with `POST /users/login` issues a token that is valid until the next
 reset (or its 90-day expiry).
 
+A completed reset sets the profile's `password_changed_at`. A signed-in
+user who changes the password with `POST /users/password-change` (see the
+[account lifecycle contract](account-lifecycle-contract.md#password-change))
+ends every challenge of the account: a code or `reset_token` issued before
+the change gets `PASSWORD_RESET_CODE_UNUSABLE` or
+`PASSWORD_RESET_AUTHORIZATION_INVALID`. A reset while the account's
+deletion is pending changes only the password: the deletion stays
+scheduled with the same deadline.
+
 ## Rules
 
 | Rule                       | Value                                                                                  |
@@ -303,15 +312,17 @@ without a contract change.
 
 Each write runs in one `runWriteTransaction` and locks:
 
-| Operation | Locks, in order                                |
-| --------- | ---------------------------------------------- |
-| Request   | user (S) if the address has one, challenge (X) |
-| Verify    | user (S) if the address has one, challenge (X) |
-| Complete  | user (X), challenge (X)                        |
-| Login     | user (S), to sign the token                    |
+| Operation       | Locks, in order                                |
+| --------------- | ---------------------------------------------- |
+| Request         | user (S) if the address has one, challenge (X) |
+| Verify          | user (S) if the address has one, challenge (X) |
+| Complete        | user (X), challenge (X)                        |
+| Login           | user (S), to sign the token                    |
+| Password change | user (X), the account's challenges (X)         |
 
 User before recovery record, as registration locks the user before its
-confirmation code. No other write locks a challenge row. The first request
+confirmation code. The only other write that locks challenge rows is a
+password change, after the user too. The first request
 for an address inserts the row; a concurrent insert that loses on
 `UQ_password_reset_challenges_email_hash` runs the transaction again and
 waits on the winner's row.

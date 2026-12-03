@@ -133,7 +133,9 @@ export class PasswordResetService implements BeforeApplicationShutdown {
         throw authorizationInvalid();
       }
 
-      await manager.getRepository(User).update(user.id, { password, auth_version: user.auth_version + 1 });
+      await manager
+        .getRepository(User)
+        .update(user.id, { password, password_changed_at: now, auth_version: user.auth_version + 1 });
       await manager
         .getRepository(PasswordResetChallenge)
         .update(challenge.id, { completed_at: now, code_hash: null, reset_token_hash: null });

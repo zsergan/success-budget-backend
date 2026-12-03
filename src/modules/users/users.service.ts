@@ -12,10 +12,14 @@ import type { CreateUserDto } from './dto/create-user.dto';
 import type { LoginUserDto } from './dto/login-user.dto';
 import type { VerifyUserDto } from './dto/verify-user.dto';
 import type { UpdateProfileDto } from './dto/update-profile.dto';
+import type { ChangePasswordDto } from './dto/change-password.dto';
+import { credentialRetryAfter, withFailedCredential } from './credential-attempts';
 import { ConfirmationCodesService } from '@modules/confirmation-codes/confirmation-codes.service';
 import { MailService } from '@modules/mail/mail.service';
 import { createDefaultCategories, createSpaceWithOwner } from '@modules/spaces/space-setup';
+import { endPasswordResetChallenges } from '@modules/password-reset/password-reset-revocation';
 import { ApiException } from '@shared/api.exception';
+import { RetryAfterException } from '@shared/retry-after.exception';
 import { ConfirmationType, SpaceType } from '@shared/enums';
 import { MAX_CONFIRMATION_CODE_ATTEMPTS, PASSWORD_HASH_ROUNDS } from '@shared/constants';
 import { assertFound, constantTimeEquals, isDuplicateKey, runWriteTransaction } from '@shared/utils';
@@ -210,6 +214,63 @@ export class UsersService {
 
       return this.generateAccessToken(current);
     });
+  }
+
+  // Ends every session, this one included, and returns no token. The
+  // current password is compared outside the transaction; under the lock
+  // the session must still be current, so a change or reset that committed
+  // in between wins and this one is refused.
+  // Locks: user (X), the user's password reset challenges (X).
+  async changePassword(userId: number, authVersion: number, dto: ChangePasswordDto): Promise<void> {
+    const user = await this.findById(userId);
+    assertCurrentSession(user, authVersion);
+    await this.checkPassword(
+      user,
+      dto.current_password,
+      new ApiException('CURRENT_PASSWORD_INVALID', HttpStatus.BAD_REQUEST),
+    );
+    const password = await bcrypt.hash(dto.new_password, PASSWORD_HASH_ROUNDS);
+
+    await runWriteTransaction(this.dataSource, async (manager) => {
+      const current = await this.lockUser(manager, userId);
+      assertCurrentSession(current, authVersion);
+
+      if (current.password !== user.password) {
+        throw new UnauthorizedException();
+      }
+
+      const now = new Date();
+      await manager
+        .getRepository(User)
+        .update(userId, { password, password_changed_at: now, auth_version: current.auth_version + 1 });
+      await endPasswordResetChallenges(manager, userId, now);
+    });
+  }
+
+  // Compares a password the account's owner entered, under the account's
+  // wrong-password limit (429 PASSWORD_ATTEMPTS_RATE_LIMITED while it is
+  // full). A wrong password is counted and committed before `rejection` is
+  // thrown. Locks: user (X), to count.
+  async checkPassword(user: User, password: string, rejection: HttpException): Promise<void> {
+    const retryAfter = credentialRetryAfter(user, new Date());
+
+    if (retryAfter !== null) {
+      throw new RetryAfterException('PASSWORD_ATTEMPTS_RATE_LIMITED', retryAfter);
+    }
+
+    if (await bcrypt.compare(password, user.password)) {
+      return;
+    }
+
+    await runWriteTransaction(this.dataSource, async (manager) => {
+      const locked = await this.lockUser(manager, user.id);
+
+      if (locked) {
+        await manager.getRepository(User).update(user.id, withFailedCredential(locked, new Date()));
+      }
+    });
+
+    throw rejection;
   }
 
   async getProfile(userId: number): Promise<User> {

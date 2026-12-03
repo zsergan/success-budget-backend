@@ -14,7 +14,7 @@ UTC with milliseconds (`2026-12-03T10:15:00.000Z`).
 | Part                                                         | Status      |
 | ------------------------------------------------------------ | ----------- |
 | `PATCH /users/profile`, `password_changed_at`, `joined_at`   | implemented |
-| `POST /users/password-change`                                | planned     |
+| `POST /users/password-change`                                | implemented |
 | Deletion sessions, status, scheduling, cancellation          | planned     |
 | Final deletion (immediate and the due-deletion job)          | planned     |
 | Lifecycle emails, `/delete-account` page, backup reconciling | planned     |
@@ -166,15 +166,15 @@ changed, sign in again" message.
 
 Checked in this order; the first match answers:
 
-| Case                                                                    | Response                                                         |
-| ----------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| A field missing, `new_password` breaking a rule                         | `400 VALIDATION_FAILED`; no attempt is counted                   |
-| Token missing, expired or revoked                                       | `401 UNAUTHORIZED`                                               |
-| Too many calls from the network address                                 | `429 TOO_MANY_REQUESTS`, `Retry-After`                           |
-| 10 wrong passwords for the account in its current hour window           | `429 PASSWORD_ATTEMPTS_RATE_LIMITED`, `Retry-After` = window end |
-| Wrong `current_password`                                                | `400 CURRENT_PASSWORD_INVALID`; the attempt is counted           |
-| The password changed, or the account was deleted, while the request ran | `401 UNAUTHORIZED`                                               |
-| Success                                                                 | `204`                                                            |
+| Case                                                                   | Response                                                         |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Too many calls from the network address                                | `429 TOO_MANY_REQUESTS`, `Retry-After`                           |
+| Token missing, expired or revoked                                      | `401 UNAUTHORIZED`                                               |
+| A field missing or extra, `new_password` breaking a rule               | `400 VALIDATION_FAILED`; no attempt is counted                   |
+| 10 wrong passwords for the account in its current hour window          | `429 PASSWORD_ATTEMPTS_RATE_LIMITED`, `Retry-After` = window end |
+| Wrong `current_password`                                               | `400 CURRENT_PASSWORD_INVALID`; the attempt is counted           |
+| The password changed, or deletion was requested, while the request ran | `401 UNAUTHORIZED`; nothing changes                              |
+| Success                                                                | `204`                                                            |
 
 A wrong current password is `400`, not `401`: it does not end the session.
 
