@@ -25,7 +25,7 @@ describe('StatisticsV2Controller', () => {
     statisticsService = module.get(StatisticsService);
   });
 
-  const req: AuthedRequest = { user: { id: 1 } };
+  const req: AuthedRequest = { user: { id: 1, authVersion: 1 } };
   const spaceId = 10;
   const query: StatisticsQueryDto = { period: StatisticsPeriodType.WEEK, time_zone: 'UTC' };
 

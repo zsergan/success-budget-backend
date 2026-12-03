@@ -637,6 +637,7 @@ them in the order above, so two writes never wait on each other crosswise:
 | Password reset verify                                                       | user (S) if the email has one, password reset challenge (X)                                                         |
 | Password reset complete                                                     | user (X), password reset challenge (X)                                                                              |
 | Login (token issue)                                                         | user (S)                                                                                                            |
+| Profile name update                                                         | user (X)                                                                                                            |
 | Category catalog migration (maintenance)                                    | spaces (X, ascending id), categories (X), limit links (X), then the rows it rewrites                                |
 | TestFlight account provisioning (maintenance)                               | the new rows only; a concurrent run waits on the user's email key                                                   |
 

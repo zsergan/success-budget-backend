@@ -23,6 +23,8 @@ export interface SpaceMemberView {
   name: string | null;
   email: string;
   role: SpaceRole | null;
+  // when the membership started; null for invite rows
+  joined_at: Date | null;
   can_remove: boolean;
   // invitation rows only; null/false on member rows
   email_status: SpaceInviteEmailStatus | null;
@@ -66,6 +68,7 @@ export class SpaceMembersService {
       name: member.user.name,
       email: member.user.email,
       role: member.role,
+      joined_at: member.created_at,
       can_remove: isOwner && member.user_id !== userId,
       email_status: null,
       can_resend: false,
@@ -85,6 +88,7 @@ export class SpaceMembersService {
         name: null,
         email: invite.email,
         role: null,
+        joined_at: null,
         can_remove: isOwner,
         email_status,
         can_resend: isOwner && email_status !== SpaceInviteEmailStatus.SENDING && resend_after_seconds === 0,

@@ -11,13 +11,13 @@ UTC with milliseconds (`2026-12-03T10:15:00.000Z`).
 
 ## Implementation status
 
-| Part                                                         | Status  |
-| ------------------------------------------------------------ | ------- |
-| `PATCH /users/profile`, `password_changed_at`, `joined_at`   | planned |
-| `POST /users/password-change`                                | planned |
-| Deletion sessions, status, scheduling, cancellation          | planned |
-| Final deletion (immediate and the due-deletion job)          | planned |
-| Lifecycle emails, `/delete-account` page, backup reconciling | planned |
+| Part                                                         | Status      |
+| ------------------------------------------------------------ | ----------- |
+| `PATCH /users/profile`, `password_changed_at`, `joined_at`   | implemented |
+| `POST /users/password-change`                                | planned     |
+| Deletion sessions, status, scheduling, cancellation          | planned     |
+| Final deletion (immediate and the due-deletion job)          | planned     |
+| Lifecycle emails, `/delete-account` page, backup reconciling | planned     |
 
 ## Lifecycle
 

@@ -790,6 +790,7 @@ describe('Boundary type contract (e2e)', () => {
         'email',
         'email_status',
         'id',
+        'joined_at',
         'name',
         'resend_after_seconds',
         'role',
@@ -798,7 +799,7 @@ describe('Boundary type contract (e2e)', () => {
       ]);
 
       const profile = await api().get('/api/v1/users/profile').expect(200);
-      expect(keys(profile.body)).toEqual(['created_at', 'email', 'id', 'name', 'updated_at']);
+      expect(keys(profile.body)).toEqual(['created_at', 'email', 'id', 'name', 'password_changed_at', 'updated_at']);
     });
 
     it('invitation create, roster and resend', async () => {

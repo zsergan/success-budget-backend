@@ -32,7 +32,7 @@ describe('CategoriesController', () => {
     categoriesService = module.get(CategoriesService);
   });
 
-  const req: AuthedRequest = { user: { id: 1 } };
+  const req: AuthedRequest = { user: { id: 1, authVersion: 1 } };
   const spaceId = 10;
 
   it('getAll delegates with the caller and space', async () => {

@@ -22,6 +22,7 @@ describe('UsersController', () => {
             verifyEmail: jest.fn(),
             login: jest.fn(),
             getProfile: jest.fn(),
+            updateProfile: jest.fn(),
           },
         },
       ],
@@ -62,7 +63,15 @@ describe('UsersController', () => {
     const user = buildUser({ id: 1, email: 'a@b.com' });
     usersService.getProfile.mockResolvedValue(user);
 
-    await expect(controller.getProfile({ user: { id: 1 } })).resolves.toBe(user);
+    await expect(controller.getProfile({ user: { id: 1, authVersion: 1 } })).resolves.toBe(user);
     expect(usersService.getProfile).toHaveBeenCalledWith(1);
+  });
+
+  it('updateProfile passes the caller and the token version from the request', async () => {
+    const user = buildUser({ id: 1, name: 'New' });
+    usersService.updateProfile.mockResolvedValue(user);
+
+    await expect(controller.updateProfile({ user: { id: 1, authVersion: 4 } }, { name: 'New' })).resolves.toBe(user);
+    expect(usersService.updateProfile).toHaveBeenCalledWith(1, 4, { name: 'New' });
   });
 });

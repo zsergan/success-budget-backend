@@ -60,6 +60,14 @@ export class SpaceMemberViewResponse {
   @ApiProperty({ enum: [...Object.values(SpaceRole), null], nullable: true, description: 'null for an invite row.' })
   role!: SpaceRole | null;
 
+  @ApiProperty({
+    ...INSTANT,
+    nullable: true,
+    description:
+      'When this membership started (the latest join after leaving); not the registration date. null for an invite row.',
+  })
+  joined_at!: Date | null;
+
   @ApiProperty()
   can_remove!: boolean;
 

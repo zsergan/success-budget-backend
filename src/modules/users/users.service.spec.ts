@@ -1,11 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
-import { HttpException } from '@nestjs/common';
+import { HttpException, UnauthorizedException } from '@nestjs/common';
 import { DataSource, QueryFailedError, Repository } from 'typeorm';
 import * as jwt from 'jsonwebtoken';
 
-import { UsersService } from './users.service';
+import { UsersService, assertCurrentSession } from './users.service';
 import { User } from '@entities/user.entity';
 import { Category } from '@entities/category.entity';
 import { Space } from '@entities/space.entity';
@@ -613,18 +613,41 @@ describe('UsersService', () => {
     });
   });
 
-  describe('findAuthVersion', () => {
-    it('reads only the auth version of the user', async () => {
+  describe('findSessionVersion', () => {
+    it('reads only the auth version and the deletion schedule of the user', async () => {
       repository.findOne.mockResolvedValue(buildUser({ id: 1, auth_version: 3 }));
 
-      await expect(service.findAuthVersion(1)).resolves.toBe(3);
-      expect(repository.findOne).toHaveBeenCalledWith({ select: { id: true, auth_version: true }, where: { id: 1 } });
+      await expect(service.findSessionVersion(1)).resolves.toBe(3);
+      expect(repository.findOne).toHaveBeenCalledWith({
+        select: { id: true, auth_version: true, deletion_scheduled_for: true },
+        where: { id: 1 },
+      });
     });
 
     it('returns null for a user that no longer exists', async () => {
       repository.findOne.mockResolvedValue(null);
 
-      await expect(service.findAuthVersion(1)).resolves.toBeNull();
+      await expect(service.findSessionVersion(1)).resolves.toBeNull();
+    });
+
+    it('returns null while the deletion of the account is pending', async () => {
+      repository.findOne.mockResolvedValue(buildUser({ id: 1, deletion_scheduled_for: new Date() }));
+
+      await expect(service.findSessionVersion(1)).resolves.toBeNull();
+    });
+  });
+
+  describe('assertCurrentSession', () => {
+    it('accepts the account at the version the token carries', () => {
+      expect(() => assertCurrentSession(buildUser({ auth_version: 2 }), 2)).not.toThrow();
+    });
+
+    it.each([
+      ['a deleted account', null],
+      ['a newer version', buildUser({ auth_version: 3 })],
+      ['a pending deletion', buildUser({ auth_version: 2, deletion_scheduled_for: new Date() })],
+    ])('refuses %s with 401', (_case, user) => {
+      expect(() => assertCurrentSession(user, 2)).toThrow(UnauthorizedException);
     });
   });
 

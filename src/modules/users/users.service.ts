@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
 import { DataSource, EntityManager, Repository } from 'typeorm';
@@ -11,13 +11,14 @@ import { SpaceMember } from '@entities/space-member.entity';
 import type { CreateUserDto } from './dto/create-user.dto';
 import type { LoginUserDto } from './dto/login-user.dto';
 import type { VerifyUserDto } from './dto/verify-user.dto';
+import type { UpdateProfileDto } from './dto/update-profile.dto';
 import { ConfirmationCodesService } from '@modules/confirmation-codes/confirmation-codes.service';
 import { MailService } from '@modules/mail/mail.service';
 import { createDefaultCategories, createSpaceWithOwner } from '@modules/spaces/space-setup';
 import { ApiException } from '@shared/api.exception';
 import { ConfirmationType, SpaceType } from '@shared/enums';
 import { MAX_CONFIRMATION_CODE_ATTEMPTS, PASSWORD_HASH_ROUNDS } from '@shared/constants';
-import { assertFound, constantTimeEquals, isDuplicateKey } from '@shared/utils';
+import { assertFound, constantTimeEquals, isDuplicateKey, runWriteTransaction } from '@shared/utils';
 import type { AccessTokenPayload } from '@shared/types';
 import type { EnvironmentVariables } from '@config/env.validation';
 
@@ -234,9 +235,28 @@ export class UsersService {
     return this.updateUnverified(existing.id, createUserDto);
   }
 
-  async findAuthVersion(id: number): Promise<number | null> {
-    const user = await this.userRepository.findOne({ select: { id: true, auth_version: true }, where: { id } });
-    return user?.auth_version ?? null;
+  // The version access tokens must carry, or null when the account can use
+  // none: it no longer exists or its deletion is pending.
+  async findSessionVersion(id: number): Promise<number | null> {
+    const user = await this.userRepository.findOne({
+      select: { id: true, auth_version: true, deletion_scheduled_for: true },
+      where: { id },
+    });
+
+    return user && user.deletion_scheduled_for === null ? user.auth_version : null;
+  }
+
+  // Locks: user (X). The session is checked again under the lock, so a
+  // password change or a deletion request that committed first wins.
+  async updateProfile(userId: number, authVersion: number, dto: UpdateProfileDto): Promise<User> {
+    return runWriteTransaction(this.dataSource, async (manager) => {
+      const user = await this.lockUser(manager, userId);
+      assertCurrentSession(user, authVersion);
+
+      await manager.getRepository(User).update(userId, { name: dto.name });
+
+      return manager.getRepository(User).findOneByOrFail({ id: userId });
+    });
   }
 
   private async lockUser(
@@ -267,5 +287,12 @@ export class UsersService {
     const space = await manager.getRepository(Space).findOneOrFail({ where: { id: spaceMember.space_id } });
 
     await createDefaultCategories(manager, space.id);
+  }
+}
+
+// The account still accepts the session that authenticated this request.
+export function assertCurrentSession(user: User | null, authVersion: number): asserts user is User {
+  if (!user || user.auth_version !== authVersion || user.deletion_scheduled_for !== null) {
+    throw new UnauthorizedException();
   }
 }
