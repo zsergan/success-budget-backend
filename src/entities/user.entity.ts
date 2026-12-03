@@ -42,6 +42,28 @@ export class User {
   @Column({ type: 'int', unsigned: true, default: 1 })
   auth_version!: number;
 
+  // null when unknown: no change since the column was added
+  @Column({ type: 'timestamp', precision: 3, nullable: true })
+  password_changed_at!: Date | null;
+
+  @Exclude()
+  @Column({ type: 'timestamp', precision: 3, nullable: true })
+  deletion_requested_at!: Date | null;
+
+  // set exactly while deletion is pending; never moved once set
+  @Exclude()
+  @Index('IDX_users_deletion_scheduled_for')
+  @Column({ type: 'timestamp', precision: 3, nullable: true })
+  deletion_scheduled_for!: Date | null;
+
+  @Exclude()
+  @Column({ type: 'timestamp', precision: 3, nullable: true })
+  credential_window_started_at!: Date | null;
+
+  @Exclude()
+  @Column({ type: 'smallint', unsigned: true, default: 0 })
+  credential_failed_attempts!: number;
+
   @CreateDateColumn({ type: 'timestamp' })
   created_at!: Date;
 
