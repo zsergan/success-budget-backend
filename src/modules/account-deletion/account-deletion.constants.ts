@@ -7,3 +7,10 @@ export const DELETION_SESSION_TTL_MS = 1000 * 60 * 15; // 15 minutes
 export const DELETION_RECEIPT_TTL_MS = 1000 * 60 * 60 * 24; // 24 hours
 
 export const DELETION_TOKEN_HEADER = 'X-Account-Deletion-Token';
+
+export const DELETION_WORKER = {
+  POLL_INTERVAL_MS: 1000 * 60, // 1 minute
+  // accounts finalized per run; the rest wait for the next one
+  BATCH: 20,
+  PURGE_BATCH: 1000,
+};

@@ -5,7 +5,6 @@ import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { Space } from '@entities/space.entity';
 import { SpaceMember } from '@entities/space-member.entity';
 import { SpaceInvite } from '@entities/space-invite.entity';
-import { Transaction } from '@entities/transaction.entity';
 import { Currency } from '@entities/currency.entity';
 import type { CreateSpaceDto } from './dto/create-space.dto';
 import { SpaceRole, SpaceType } from '@shared/enums';
@@ -17,6 +16,7 @@ import { type LockedMembers, SpaceAccessService } from '@modules/space-access/sp
 import { IdempotencyService } from '@modules/idempotency/idempotency.service';
 import { NO_SPACE_ID } from '@entities/idempotency-key.entity';
 import { createDefaultCategories, createSpaceWithOwner } from './space-setup';
+import { deleteSpaceRows } from './space-removal';
 import { newInvite, normalizeInviteEmail } from './space-invite-state';
 import { SpaceInviteDelivery } from './space-invite-delivery';
 
@@ -207,13 +207,7 @@ export class SpacesService {
       throw new ApiException('SPACE_LAST_REMAINING', HttpStatus.BAD_REQUEST);
     }
 
-    // members, then the space, whose deletion cascades to its invitations:
-    // invitation acceptance locks the space before the invitation. The
-    // transactions go before the space: they reference its categories with
-    // RESTRICT, and MySQL cascades from the space to categories first.
-    await manager.getRepository(SpaceMember).delete({ space_id: actor.space_id });
-    await manager.getRepository(Transaction).delete({ space_id: actor.space_id });
-    await manager.getRepository(Space).delete(actor.space_id);
+    await deleteSpaceRows(manager, actor.space_id);
   }
 
   private async getExisting(spaceId: number): Promise<SpaceWithCurrency> {

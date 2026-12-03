@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsEmail, IsIn, IsNotEmpty, IsString, MaxLength } from 'class-validator';
 
-export const DELETION_MODES = ['seven_days'] as const;
+export const DELETION_MODES = ['seven_days', 'immediate'] as const;
 export type DeletionMode = (typeof DELETION_MODES)[number];
 
 export class CreateDeletionSessionDto {

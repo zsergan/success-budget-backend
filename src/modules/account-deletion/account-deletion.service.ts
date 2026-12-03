@@ -11,6 +11,7 @@ import { lockRows, readSnapshot, runWriteTransaction } from '@shared/utils';
 import { DELETION_GRACE_PERIOD_MS, DELETION_SESSION_TTL_MS } from './account-deletion.constants';
 import { hashDeletionToken, isDeletionTokenShaped, newDeletionToken } from './account-deletion-tokens';
 import { readDeletionImpact } from './deletion-impact';
+import { AccountFinalizer } from './account-finalizer';
 import type { CreateDeletionSessionDto, RequestAccountDeletionDto } from './dto/account-deletion-requests.dto';
 import type {
   AccountDeletionStatus,
@@ -30,6 +31,7 @@ export class AccountDeletionService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly usersService: UsersService,
+    private readonly finalizer: AccountFinalizer,
   ) {}
 
   // Locks: user (S), then the new session, so the password compared is
@@ -89,6 +91,8 @@ export class AccountDeletionService {
 
       if (dto.mode === 'seven_days') {
         await this.schedule(resolved.session);
+      } else {
+        await this.finalizer.finalize(resolved.user.id, { kind: 'session', sessionId: resolved.session.id });
       }
     }
 

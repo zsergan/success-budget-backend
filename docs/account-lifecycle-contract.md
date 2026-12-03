@@ -16,7 +16,7 @@ UTC with milliseconds (`2026-12-03T10:15:00.000Z`).
 | `PATCH /users/profile`, `password_changed_at`, `joined_at`   | implemented |
 | `POST /users/password-change`                                | implemented |
 | Deletion sessions, status, scheduling, cancellation          | implemented |
-| Final deletion (immediate and the due-deletion job)          | planned     |
+| Final deletion (immediate and the due-deletion job)          | implemented |
 | Lifecycle emails, `/delete-account` page, backup reconciling | planned     |
 
 ## Lifecycle
@@ -77,7 +77,22 @@ transaction:
 
 Kept, and not personal to the account: names of spaces, categories and
 limits that other members still use (the server does not record who
-created them), and the sums of shared records.
+created them), and the sums of shared records. Descriptions of records
+imported from wallet history stay: the migration filled in their author,
+it does not prove who wrote them. A queued invitation email the user sent
+for a space that stays is still delivered; its delivery record keeps the
+sender's former numeric id, without a name or email, until it is purged
+24 hours after it was scheduled.
+
+Nulling references alone is not anonymization: a member of a shared space
+can still remember who recorded what. The server keeps no name, email or
+text of the deleted account on shared records.
+
+Immediate deletion and the due-deletion job run the same operation. An
+account the job deletes is deleted at the first run after `scheduled_for`
+(runs start at boot and then every minute); `deleted_at` is when it
+committed. The status of the session that scheduled it reads `deleted`
+afterwards while that session lasts.
 
 ## Profile
 
@@ -485,12 +500,25 @@ account.
 
 Part of the [lock order table](transactions-contract.md#one-db-transaction-per-write):
 
-| Operation               | Locks, in order                                                                                                                                                                                              |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Profile name update     | user (X)                                                                                                                                                                                                     |
-| Password change         | user (X), the user's password reset challenges (X)                                                                                                                                                           |
-| Wrong password counted  | user (X)                                                                                                                                                                                                     |
-| Deletion session create | user (S), then the new session                                                                                                                                                                               |
-| Deletion schedule       | user (X), session (X), the user's password reset challenges (X)                                                                                                                                              |
-| Deletion cancel         | user (X), session (X)                                                                                                                                                                                        |
-| Final deletion          | member rows (X, ascending id), spaces (X, ascending id), set checked; invitations to the address (X, ascending id); the account's idempotency keys (X); user (X), set checked again; then the rows it writes |
+| Operation               | Locks, in order                                                                                                                                                                                                                                                            |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Profile name update     | user (X)                                                                                                                                                                                                                                                                   |
+| Password change         | user (X), the user's password reset challenges (X)                                                                                                                                                                                                                         |
+| Wrong password counted  | user (X)                                                                                                                                                                                                                                                                   |
+| Deletion session create | user (S), then the new session                                                                                                                                                                                                                                             |
+| Deletion schedule       | user (X), session (X), the user's password reset challenges (X)                                                                                                                                                                                                            |
+| Deletion cancel         | user (X), session (X)                                                                                                                                                                                                                                                      |
+| Final deletion          | member rows of the account's spaces (X, ascending id), spaces (X, ascending id), set checked; invitations to the address (X, ascending id); idempotency keys of the account or naming it (X); user (X); the deletion session (X) when immediate; memberships checked again |
+
+### Due-deletion job
+
+`AccountDeletionWorker` reads accounts with `deletion_scheduled_for <=
+now` (oldest first, 20 per run) at boot and then every minute, and calls
+the same finalization as immediate deletion. There is no claim row:
+instances that pick the same account serialize on its locks, and the later
+one finds the account gone or no longer due and does nothing. A failed
+account stays due with its deadline unchanged and is tried again on the
+next run. A cancellation that commits before finalization locks the user
+wins; once finalization holds the user, cancellation waits and then gets
+`ACCOUNT_DELETION_CANCEL_CLOSED`. The same job purges expired sessions and
+receipts.
