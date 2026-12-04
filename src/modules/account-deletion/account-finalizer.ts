@@ -2,6 +2,7 @@ import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { DataSource, type EntityManager, In } from 'typeorm';
 
 import { AccountDeletionSession } from '@entities/account-deletion-session.entity';
+import { AccountNotification } from '@entities/account-notification.entity';
 import { Space } from '@entities/space.entity';
 import { SpaceInvite } from '@entities/space-invite.entity';
 import { SpaceInviteEmail } from '@entities/space-invite-email.entity';
@@ -111,7 +112,9 @@ export class AccountFinalizer {
       [userId, now],
     );
 
-    if (trigger.kind !== 'restore') {
+    if (trigger.kind === 'restore') {
+      await manager.getRepository(AccountNotification).delete({ user_id: userId });
+    } else {
       await enqueueAccountNotification(manager, 'account_deleted', user, now);
     }
 

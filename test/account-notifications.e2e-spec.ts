@@ -248,6 +248,51 @@ describe('Account lifecycle emails, backup reconciliation and the deletion page 
     });
   });
 
+  describe('reconciling a restored backup', () => {
+    it('removes the queued emails of the accounts it deletes, and only theirs', async () => {
+      mailFails(false);
+      const restored = await account('restore-queued');
+      const newer = await account('restore-newer');
+      const other = await account('restore-other');
+      for (const queued of [restored, newer, other]) {
+        await requestDeletion(await openSession(queued.email), 'seven_days').expect(200);
+      }
+      await delivery.settle();
+      expect(await outbox(restored.userId)).toHaveLength(1);
+      const finalizer = new AccountFinalizer(testApp.dataSource);
+
+      await expect(finalizer.finalize(restored.userId, { kind: 'restore', deletedAt: new Date() })).resolves.toBe(
+        'deleted',
+      );
+      await expect(
+        finalizer.finalize(newer.userId, { kind: 'restore', deletedAt: new Date(Date.now() - 86_400_000) }),
+      ).resolves.toBe('skipped');
+
+      expect(await testApp.dataSource.query('SELECT id FROM users WHERE id = ?', [restored.userId])).toEqual([]);
+      expect(await outbox(restored.userId)).toEqual([]);
+      expect(await outbox(newer.userId)).toHaveLength(1);
+      expect(await outbox(other.userId)).toHaveLength(1);
+
+      jest.restoreAllMocks();
+      mailWorks();
+      const later = new Date(Date.now() + 2 * 60 * 60_000);
+      const queued: { id: string }[] = await testApp.dataSource.query(
+        'SELECT id FROM account_notifications WHERE user_id IN (?)',
+        [[restored.userId, newer.userId, other.userId]],
+      );
+      for (const { id } of queued) {
+        await delivery.attempt(id, later);
+      }
+      await expect(finalizer.finalize(restored.userId, { kind: 'restore', deletedAt: new Date() })).resolves.toBe(
+        'skipped',
+      );
+
+      expect(sent.map((email) => email.to)).not.toContain(restored.email);
+      expect(sent.map((email) => email.to)).toEqual(expect.arrayContaining([newer.email, other.email]));
+      expect(await outbox(restored.userId)).toEqual([]);
+    });
+  });
+
   describe('GET /delete-account', () => {
     it('serves the page and its assets outside the API prefix, with a self-only script policy', async () => {
       const page = await request(server()).get('/delete-account').expect(200);

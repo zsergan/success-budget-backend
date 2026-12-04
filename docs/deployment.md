@@ -1288,8 +1288,11 @@ restored database serves traffic:
 
    It deletes each listed account that the backup still holds and that
    existed before its deletion time, with the same cleanup as a normal
-   deletion but without an email, records it in `deleted_accounts`, and
-   moves the `users` id counter past the highest listed id.
+   deletion but without an email, removes the lifecycle emails the backup
+   still had queued for it (none is sent once the app starts), records it
+   in `deleted_accounts`, and moves the `users` id counter past the
+   highest listed id. An account created after the listed time is left
+   alone, its queued emails included. Running it twice changes nothing.
 3. Deletions cancelled after the backup are back to pending, and the
    due-deletion job would delete them at their old deadline. Compare the
    pending accounts of the restored database with the log lines

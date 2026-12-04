@@ -504,7 +504,8 @@ Rows are purged after they expire.
 outbox of the emails above: kind, `user_id` (no foreign key: the deletion
 email outlives the account), address, the deadline for "scheduled", retry
 state and `expires_at` (72 hours). A row is deleted once its email is sent,
-given up or expired. `deleted_accounts` keeps the id and deletion time of
+given up or expired; reconciling a restored backup deletes the rows of the
+accounts it deletes. `deleted_accounts` keeps the id and deletion time of
 every deleted account, nothing else, to
 [reconcile a restored backup](deployment.md#restoring-after-account-deletions).
 

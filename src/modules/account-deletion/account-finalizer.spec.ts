@@ -2,6 +2,7 @@ import { HttpException } from '@nestjs/common';
 import type { DataSource, EntityManager } from 'typeorm';
 
 import { AccountDeletionSession } from '@entities/account-deletion-session.entity';
+import { AccountNotification } from '@entities/account-notification.entity';
 import { Space } from '@entities/space.entity';
 import { SpaceInvite } from '@entities/space-invite.entity';
 import { SpaceInviteEmail } from '@entities/space-invite-email.entity';
@@ -166,16 +167,18 @@ describe('AccountFinalizer', () => {
     expect(notifications.deliverSoon).toHaveBeenCalledTimes(outcome === 'deleted' ? 1 : 0);
   });
 
-  it('repeats a deletion after a restore without an email, only for accounts that existed then', async () => {
+  it('repeats a deletion after a restore without any email, only for accounts that existed then', async () => {
     user.created_at = new Date('2026-01-01T00:00:00.000Z');
 
     await expect(
       finalizer.finalize(USER_ID, { kind: 'restore', deletedAt: new Date('2025-12-31T00:00:00.000Z') }),
     ).resolves.toBe('skipped');
+    expect(repository(AccountNotification).delete).not.toHaveBeenCalled();
     await expect(
       finalizer.finalize(USER_ID, { kind: 'restore', deletedAt: new Date('2026-02-01T00:00:00.000Z') }),
     ).resolves.toBe('deleted');
     expect(mockEnqueue).not.toHaveBeenCalled();
+    expect(repository(AccountNotification).delete).toHaveBeenCalledWith({ user_id: USER_ID });
   });
 
   it.each([
