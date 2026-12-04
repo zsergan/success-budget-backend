@@ -85,8 +85,10 @@ describe('Account deletion sessions, scheduling and cancellation (e2e)', () => {
       const expiresIn = Date.parse(response.body.expires_at) - before;
       expect(expiresIn).toBeGreaterThan(15 * 60 * 1000 - 5000);
       expect(expiresIn).toBeLessThanOrEqual(15 * 60 * 1000 + 1000);
+      expect(response.body.user_id).toBe(user.userId);
       expect(response.body.status).toMatchObject({
         state: 'active',
+        user_id: user.userId,
         requested_at: null,
         scheduled_for: null,
         deleted_at: null,
@@ -113,6 +115,7 @@ describe('Account deletion sessions, scheduling and cancellation (e2e)', () => {
 
       expect(wrong.body.code).toBe('INVALID_CREDENTIALS');
       expect(unknown.body.code).toBe('INVALID_CREDENTIALS');
+      expect(wrong.body).not.toHaveProperty('user_id');
       const [row] = await testApp.dataSource.query('SELECT credential_failed_attempts FROM users WHERE id = ?', [
         user.userId,
       ]);
@@ -178,6 +181,7 @@ describe('Account deletion sessions, scheduling and cancellation (e2e)', () => {
       ]) {
         expect(response.status).toBe(403);
         expect(response.body.code).toBe('ACCOUNT_DELETION_SESSION_INVALID');
+        expect(response.body).not.toHaveProperty('user_id');
       }
 
       expect((await stored(user.userId)).deletion_scheduled_for).toBeNull();

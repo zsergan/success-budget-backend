@@ -208,7 +208,13 @@ describe('Account finalization (e2e)', () => {
 
       const deleted = await requestDeletion(token, 'immediate').expect(200);
 
-      expect(deleted.body).toMatchObject({ state: 'deleted', impact: null, can_cancel: false, scheduled_for: null });
+      expect(deleted.body).toMatchObject({
+        state: 'deleted',
+        user_id: null,
+        impact: null,
+        can_cancel: false,
+        scheduled_for: null,
+      });
       expect(Date.parse(deleted.body.deleted_at)).toBeLessThanOrEqual(Date.parse(deleted.body.server_time));
       expect(await exists(w.a.userId)).toBe(false);
       expect(await query('SELECT id FROM spaces WHERE id = ?', [personal.space_id])).toEqual([]);

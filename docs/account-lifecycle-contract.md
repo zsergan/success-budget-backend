@@ -244,9 +244,15 @@ No access token. Verifies the email and password.
 {
   "deletion_token": "adt_Qm9vZ2xlLXBsYXktZGVsZXRpb24tc2Vzc2lvbi10b2tlbg",
   "expires_at": "2026-12-03T10:30:00.000Z",
+  "user_id": 7,
   "status": { "state": "active", "...": "see Status" }
 }
 ```
+
+`user_id` is the account the email and password identified, taken from the
+server, never from the request. It is present even when the account is
+deleted before the answer, so a client can remove what it stored for that
+account. No refusal carries it.
 
 | Case                                                          | Response                                                         |
 | ------------------------------------------------------------- | ---------------------------------------------------------------- |
@@ -267,6 +273,7 @@ the user mistyped the password on the deletion screen.
 ```json
 {
   "state": "pending",
+  "user_id": 7,
   "server_time": "2026-12-03T10:16:00.000Z",
   "requested_at": "2026-12-03T10:15:00.000Z",
   "scheduled_for": "2026-12-10T10:15:00.000Z",
@@ -291,6 +298,7 @@ the user mistyped the password on the deletion screen.
 
 | Field           | `active`                   | `pending`                | `finalizing` | `deleted`           |
 | --------------- | -------------------------- | ------------------------ | ------------ | ------------------- |
+| `user_id`       | the session's account      | same                     | same         | `null`              |
 | `requested_at`  | `null`                     | when the server accepted | as pending   | `null`              |
 | `scheduled_for` | `null`                     | `requested_at` + 7 days  | as pending   | `null`              |
 | `deleted_at`    | `null`                     | `null`                   | `null`       | when it was deleted |
