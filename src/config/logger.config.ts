@@ -41,7 +41,7 @@ export const getLoggerConfig = (
       // only headers need redacting here - password/confirmation-code
       // fields are never at risk of being logged in the first place.
       redact: {
-        paths: ['req.headers.authorization', 'req.headers.cookie'],
+        paths: ['req.headers.authorization', 'req.headers.cookie', 'req.headers["x-account-deletion-token"]'],
         censor: '[Redacted]',
       },
       transport: isDevelopment

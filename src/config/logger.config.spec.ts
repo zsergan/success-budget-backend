@@ -29,9 +29,9 @@ describe('getLoggerConfig', () => {
     expect(getPinoHttpOptions({ NODE_ENV: 'development' }).transport).toMatchObject({ target: 'pino-pretty' });
   });
 
-  it('redacts the authorization and cookie headers', () => {
+  it('redacts the authorization, cookie and account deletion token headers', () => {
     expect(getPinoHttpOptions().redact).toMatchObject({
-      paths: ['req.headers.authorization', 'req.headers.cookie'],
+      paths: ['req.headers.authorization', 'req.headers.cookie', 'req.headers["x-account-deletion-token"]'],
     });
   });
 

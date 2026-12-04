@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { runInNewContext } from 'node:vm';
 
 import { DeleteAccountPageController } from './delete-account-page.controller';
 
@@ -46,7 +45,10 @@ interface Call {
 }
 
 describe('delete-account.js', () => {
-  const script = read('delete-account.js');
+  const globals = globalThis as unknown as Record<string, unknown>;
+  const originals = { document: globals.document, fetch: globals.fetch, setTimeout, clearTimeout };
+
+  afterEach(() => Object.assign(globals, originals));
 
   function element(id: string): FakeElement {
     const self: FakeElement = {
@@ -98,7 +100,9 @@ describe('delete-account.js', () => {
       });
     };
 
-    runInNewContext(script, { document, fetch, setTimeout: () => 0, clearTimeout: () => undefined, Promise });
+    // loaded as a module, not in a vm context, so coverage sees it
+    Object.assign(globals, { document, fetch, setTimeout: () => 0, clearTimeout: () => undefined });
+    jest.isolateModules(() => jest.requireActual('./public/delete-account.js'));
   }
 
   const flush = () => new Promise((resolve) => setImmediate(resolve));
