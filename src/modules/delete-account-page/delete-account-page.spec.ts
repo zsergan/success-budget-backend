@@ -15,7 +15,10 @@ describe('DeleteAccountPageController', () => {
     expect(html).toContain('<title>Delete your account - Success Budget</title>');
     expect(html).toContain('<script src="/delete-account/assets/delete-account.js" defer></script>');
     expect(html).toContain('<link rel="stylesheet" href="/delete-account/assets/delete-account.css">');
-    expect(html).not.toMatch(/<script>|on(click|submit|load)=/);
+    const lower = html.toLowerCase();
+    expect(lower.split('<script').length - 1).toBe(1);
+    expect(lower).not.toMatch(/\son[a-z]+\s*=/);
+    expect(lower).not.toContain('javascript:');
     expect(html.match(/<form [^>]*>/g)?.every((form) => form.includes('method="post"'))).toBe(true);
     expect(controller.code()).toBe(read('delete-account.js'));
     expect(controller.stylesheet()).toBe(read('delete-account.css'));
