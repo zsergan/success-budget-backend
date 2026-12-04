@@ -35,6 +35,7 @@ describe('Account finalization (e2e)', () => {
     get: (path: string) => request(server()).get(path).set('Authorization', `Bearer ${account.token}`),
     post: (path: string) => request(server()).post(path).set('Authorization', `Bearer ${account.token}`),
     delete: (path: string) => request(server()).delete(path).set('Authorization', `Bearer ${account.token}`),
+    patch: (path: string) => request(server()).patch(path).set('Authorization', `Bearer ${account.token}`),
   });
   const openSession = async (email: string) =>
     (
@@ -372,6 +373,111 @@ describe('Account finalization (e2e)', () => {
       expect(await exists(first.a.userId)).toBe(false);
       expect(await exists(second.a.userId)).toBe(false);
       expect(await orphans()).toBe(0);
+    });
+  });
+
+  describe("other members' stored results", () => {
+    const transactionPath = (w: World, id: number) => `/api/v2/spaces/${w.g}/transactions/${id}`;
+    const storedBody = async (key: string) => {
+      const [row] = await query<{ response_body: { transaction: Record<string, unknown> } }>(
+        'SELECT response_body FROM idempotency_keys WHERE idempotency_key = ?',
+        [key],
+      );
+
+      return row.response_body.transaction;
+    };
+
+    it("replays a member's edit of the deleted author's record without its text or identity", async () => {
+      const w = await world('replay');
+      const created = await expense(w.a, w.g, w.gCategory, { description: 'A-private-7f3' }).expect(201);
+      const id = created.body.transaction.id;
+      const key = `b-patch-${id}`;
+      const patch = () =>
+        as(w.b)
+          .patch(transactionPath(w, id))
+          .set('If-Match', '1')
+          .set('Idempotency-Key', key)
+          .send({ amount: '25.00', date: '2026-11-15', time_zone: 'UTC', category_id: w.gCategory });
+      const edited = await patch().expect(200);
+      expect(edited.body.transaction).toMatchObject({ description: 'A-private-7f3', author: { user_id: w.a.userId } });
+
+      await requestDeletion(await openSession(w.a.email), 'immediate').expect(200);
+      const [before] = await query<{ version: number; amount: string }>(
+        'SELECT version, amount FROM transactions WHERE id = ?',
+        [id],
+      );
+      const replay = await patch().expect(200);
+      const [after] = await query('SELECT version, amount, description FROM transactions WHERE id = ?', [id]);
+
+      expect(replay.body.transaction).toMatchObject({
+        id,
+        amount: '25.00',
+        description: null,
+        author: { user_id: null, name: null, status: 'deleted', source: 'recorded' },
+      });
+      expect(JSON.stringify(replay.body)).not.toMatch(/A-private-7f3|e2e-finalize-replay-a/);
+      expect(await storedBody(key)).toMatchObject({ description: null });
+      expect(after).toEqual({ ...before, description: null });
+      expect(before.amount).toBe('25.00');
+    });
+
+    it("at the deadline clears it from snapshots of removed records and keeps text that was not the account's", async () => {
+      const w = await world('snapshots');
+      const authored = await expense(w.a, w.g, w.gCategory, { description: 'A-gone-91c' }).expect(201);
+      const authoredId = authored.body.transaction.id;
+      await as(w.b)
+        .patch(transactionPath(w, authoredId))
+        .set('If-Match', '1')
+        .set('Idempotency-Key', `b-edit-${authoredId}`)
+        .send({ amount: '11.00', date: '2026-11-15', time_zone: 'UTC', category_id: w.gCategory })
+        .expect(200);
+      await as(w.b).delete(transactionPath(w, authoredId)).set('If-Match', '2').expect(200);
+      const assigned = await expense(
+        w.b,
+        w.g,
+        w.gCategory,
+        { description: 'B-for-A', assignment: { kind: 'member', user_id: w.a.userId } },
+        `b-assign-${authoredId}`,
+      ).expect(201);
+      const imported = await expense(
+        w.b,
+        w.g,
+        w.gCategory,
+        { description: 'Imported-note' },
+        `b-imported-${authoredId}`,
+      ).expect(201);
+      await query("UPDATE transactions SET author_user_id = ?, author_source = 'imported' WHERE id = ?", [
+        w.a.userId,
+        imported.body.transaction.id,
+      ]);
+      await query(
+        `UPDATE idempotency_keys SET response_body = JSON_SET(response_body, '$.transaction.author.user_id', ?,
+         '$.transaction.author.source', 'imported') WHERE idempotency_key = ?`,
+        [w.a.userId, `b-imported-${authoredId}`],
+      );
+      await schedule(w.a);
+      await query('UPDATE users SET deletion_scheduled_for = NOW(3) - INTERVAL 1 SECOND WHERE id = ?', [w.a.userId]);
+
+      await testApp.app.get(AccountDeletionWorker).runDue();
+
+      expect(await exists(w.a.userId)).toBe(false);
+      expect(await storedBody(`b-edit-${authoredId}`)).toMatchObject({
+        description: null,
+        author: { user_id: null, status: 'deleted' },
+      });
+      expect(await storedBody(`b-assign-${authoredId}`)).toMatchObject({
+        description: 'B-for-A',
+        assignment: { user_id: null, status: 'deleted' },
+      });
+      expect(await storedBody(`b-imported-${authoredId}`)).toMatchObject({
+        description: 'Imported-note',
+        author: { user_id: null, source: 'imported' },
+      });
+      expect(
+        await query('SELECT description FROM transactions WHERE id IN (?) ORDER BY description', [
+          [assigned.body.transaction.id, imported.body.transaction.id],
+        ]),
+      ).toEqual([{ description: 'B-for-A' }, { description: 'Imported-note' }]);
     });
   });
 

@@ -269,6 +269,14 @@ export class AccountFinalizer {
     }
 
     await manager.query('DELETE FROM idempotency_keys WHERE id IN (?) AND user_id = ?', [keyIds, userId]);
+    // before the author's id is nulled below: it identifies the text to clear
+    await manager.query(
+      `UPDATE idempotency_keys
+       SET response_body = JSON_SET(response_body, '$.transaction.description', NULL)
+       WHERE id IN (?) AND JSON_EXTRACT(response_body, '$.transaction.author.user_id') = ?
+         AND JSON_UNQUOTE(JSON_EXTRACT(response_body, '$.transaction.author.source')) = ?`,
+      [keyIds, userId, AuthorSource.RECORDED],
+    );
 
     for (const reference of ['author', 'assignment']) {
       const path = `$.transaction.${reference}`;

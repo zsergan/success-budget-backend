@@ -73,7 +73,10 @@ transaction:
 - The account, its sign-in data, email codes, password reset state, stored
   `Idempotency-Key` results and deletion sessions are removed. Stored
   results of other members that named the user are rewritten to the
-  deleted form.
+  deleted form, and those of a record the user created
+  (`author.source: 'recorded'`) lose its `description` (`null`), even when
+  the record itself was deleted since. A repeat of such a request returns
+  the rewritten result and changes nothing.
 
 Kept, and not personal to the account: names of spaces, categories and
 limits that other members still use (the server does not record who

@@ -128,8 +128,14 @@ describe('AccountFinalizer', () => {
       'DELETE FROM idempotency_keys',
       'UPDATE idempotency_keys SET',
       'UPDATE idempotency_keys SET',
+      'UPDATE idempotency_keys SET',
       'INSERT INTO deleted_accounts',
     ]);
+    expect(query.mock.calls[2]).toEqual([
+      expect.stringContaining("JSON_SET(response_body, '$.transaction.description', NULL)"),
+      [['40'], USER_ID, 'recorded'],
+    ]);
+    expect(String(query.mock.calls[3][0])).toContain("'$.transaction.author.user_id', NULL");
     expect(mockEnqueue).toHaveBeenCalledWith(mockManager, 'account_deleted', user, expect.any(Date));
     expect(repository(User).delete).toHaveBeenCalledWith(USER_ID);
     expect(notifications.deliverSoon).toHaveBeenCalled();

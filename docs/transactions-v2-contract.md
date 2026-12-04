@@ -159,7 +159,8 @@ Deleting an account also clears the `description` of the records it
 created (`author.source: 'recorded'`) and increments their `version`; see
 the [account lifecycle contract](account-lifecycle-contract.md#what-deletion-does).
 Stored `Idempotency-Key` results that named the account are rewritten to
-the deleted form.
+the deleted form, with `description: null` where it was the recording
+author.
 
 ## Transaction view v2
 
