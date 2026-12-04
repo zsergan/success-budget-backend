@@ -51,6 +51,14 @@ export class AccountDeletionStatus {
   @ApiProperty({ enum: LIFECYCLE_STATES, enumName: 'AccountLifecycleState' })
   state!: AccountLifecycleState;
 
+  @ApiProperty({
+    type: 'integer',
+    nullable: true,
+    example: 7,
+    description: "The session's account while it exists; null in a deleted receipt.",
+  })
+  user_id!: number | null;
+
   @ApiProperty({ ...INSTANT, description: "The server's clock; count the time left from it, not the device's." })
   server_time!: Date;
 
@@ -82,6 +90,13 @@ export class DeletionSessionCreated {
 
   @ApiProperty({ ...INSTANT, description: '15 minutes after creation; never extended.' })
   expires_at!: Date;
+
+  @ApiProperty({
+    type: 'integer',
+    example: 7,
+    description: 'The account the email and password identified, even when it is deleted before this answer.',
+  })
+  user_id!: number;
 
   @ApiProperty({ type: AccountDeletionStatus })
   status!: AccountDeletionStatus;

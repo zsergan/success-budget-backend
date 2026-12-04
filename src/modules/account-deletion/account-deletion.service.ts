@@ -72,7 +72,7 @@ export class AccountDeletionService {
       return expires;
     });
 
-    return { deletion_token: token, expires_at: expiresAt, status: await this.status(token) };
+    return { deletion_token: token, expires_at: expiresAt, user_id: user.id, status: await this.status(token) };
   }
 
   async status(token: string | undefined): Promise<AccountDeletionStatus> {
@@ -252,6 +252,7 @@ export class AccountDeletionService {
     if (resolved.kind === 'receipt') {
       return {
         state: 'deleted',
+        user_id: null,
         server_time: now,
         requested_at: null,
         scheduled_for: null,
@@ -267,6 +268,7 @@ export class AccountDeletionService {
 
     return {
       state,
+      user_id: user.id,
       server_time: now,
       requested_at: user.deletion_requested_at,
       scheduled_for: user.deletion_scheduled_for,

@@ -110,7 +110,22 @@ describe('AccountDeletionService', () => {
       expect(sessions.insert).toHaveBeenCalledWith(
         expect.objectContaining({ token_hash: hashDeletionToken(created.deletion_token), user_id: 3, auth_version: 4 }),
       );
-      expect(created.status.state).toBe('active');
+      expect(created.status).toMatchObject({ state: 'active', user_id: 3 });
+      expect(created.user_id).toBe(3);
+    });
+
+    it('names the authenticated account even when it is deleted before the answer', async () => {
+      usersService.authenticate.mockResolvedValue(user);
+      mockLockUser.mockResolvedValue(user);
+      sessions.findOne.mockImplementation(async ({ where }) => ({
+        ...session({ user_id: null, account_deleted_at: new Date(), receipt_expires_at: new Date(Date.now() + DAY) }),
+        token_hash: where.token_hash,
+      }));
+
+      const created = await service.createSession({ email: 'a@b.com', password: 'pw' });
+
+      expect(created.user_id).toBe(3);
+      expect(created.status).toMatchObject({ state: 'deleted', user_id: null });
     });
 
     it('refuses an unverified account', async () => {
@@ -165,6 +180,7 @@ describe('AccountDeletionService', () => {
 
       await expect(service.status(token)).resolves.toMatchObject({
         state: 'deleted',
+        user_id: null,
         deleted_at: deletedAt,
         session_expires_at: receiptEnds,
         impact: null,
@@ -179,6 +195,7 @@ describe('AccountDeletionService', () => {
 
       await expect(service.status(token)).resolves.toMatchObject({
         state: 'pending',
+        user_id: 3,
         scheduled_for: scheduledFor,
         can_cancel: true,
         impact: { deleted_spaces: [], kept_spaces: [] },
