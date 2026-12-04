@@ -4,8 +4,9 @@ import { ApiExcludeController } from '@nestjs/swagger';
 import { Public } from '@shared/decorators/public.decorator';
 import { InvitePage, type AppleAppSiteAssociation } from './invite-page';
 
-// The only routes outside /api/v1 (see configureApp). They read nothing and
-// write nothing: no invitation, token or account is looked up.
+// Routes outside /api/v1 (see configureApp), with the account deletion
+// page's. They read nothing and write nothing: no invitation, token or
+// account is looked up.
 export const PUBLIC_PAGE_ROUTES = [
   'invite',
   'invite/assets/invite.css',

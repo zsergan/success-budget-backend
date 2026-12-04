@@ -14,3 +14,13 @@ export const DELETION_WORKER = {
   BATCH: 20,
   PURGE_BATCH: 1000,
 };
+
+export const ACCOUNT_NOTIFICATION = {
+  MAX_ATTEMPTS: 5,
+  RETRY_DELAYS_MS: [60_000, 5 * 60_000, 30 * 60_000, 2 * 60 * 60_000],
+  // an attempt that has not finished by then is retried
+  LEASE_MS: 2 * 60_000,
+  DELIVERY_WINDOW_MS: 72 * 60 * 60_000,
+  POLL_INTERVAL_MS: 30_000,
+  POLL_BATCH: 20,
+};

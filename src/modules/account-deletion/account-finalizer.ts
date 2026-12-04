@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { DataSource, type EntityManager, In } from 'typeorm';
 
 import { AccountDeletionSession } from '@entities/account-deletion-session.entity';
@@ -15,11 +15,14 @@ import { ApiException } from '@shared/api.exception';
 import { AuthorSource, SpaceRole } from '@shared/enums';
 import { LockSetChanged, lockRows, pickSuccessor, runWriteTransaction } from '@shared/utils';
 import { DELETION_RECEIPT_TTL_MS } from './account-deletion.constants';
+import { AccountNotificationDelivery, enqueueAccountNotification } from './account-notifications';
 
 // Why the account is deleted: the deletion session that asked for it now,
 // or its deadline (the due-deletion job). Either is checked again under the
-// account's lock, so a cancellation that committed first wins.
-export type FinalizeTrigger = { kind: 'session'; sessionId: string } | { kind: 'deadline' };
+// account's lock, so a cancellation that committed first wins. 'restore'
+// repeats, without an email, a deletion a restored backup predates.
+export type FinalizeTrigger =
+  { kind: 'session'; sessionId: string } | { kind: 'deadline' } | { kind: 'restore'; deletedAt: Date };
 
 export type FinalizeOutcome = 'deleted' | 'skipped';
 
@@ -40,10 +43,22 @@ interface LockedGraph {
 // (through a foreign key), so the order fits every other write.
 @Injectable()
 export class AccountFinalizer {
-  constructor(private readonly dataSource: DataSource) {}
+  private readonly logger = new Logger(AccountFinalizer.name);
 
-  finalize(userId: number, trigger: FinalizeTrigger): Promise<FinalizeOutcome> {
-    return runWriteTransaction(this.dataSource, (manager) => this.finalizeIn(manager, userId, trigger));
+  constructor(
+    private readonly dataSource: DataSource,
+    @Optional() private readonly notifications?: AccountNotificationDelivery,
+  ) {}
+
+  async finalize(userId: number, trigger: FinalizeTrigger): Promise<FinalizeOutcome> {
+    const outcome = await runWriteTransaction(this.dataSource, (manager) => this.finalizeIn(manager, userId, trigger));
+
+    if (outcome === 'deleted') {
+      this.logger.log(`Account ${userId} deleted (${trigger.kind})`);
+      this.notifications?.deliverSoon();
+    }
+
+    return outcome;
   }
 
   private async finalizeIn(manager: EntityManager, userId: number, trigger: FinalizeTrigger): Promise<FinalizeOutcome> {
@@ -91,6 +106,15 @@ export class AccountFinalizer {
         now,
       })
       .execute();
+    await manager.query(
+      'INSERT INTO deleted_accounts (user_id, deleted_at) VALUES (?, ?) ON DUPLICATE KEY UPDATE deleted_at = VALUES(deleted_at)',
+      [userId, now],
+    );
+
+    if (trigger.kind !== 'restore') {
+      await enqueueAccountNotification(manager, 'account_deleted', user, now);
+    }
+
     await manager.getRepository(User).delete(userId);
 
     return 'deleted';
@@ -172,6 +196,10 @@ export class AccountFinalizer {
   ): Promise<boolean> {
     if (trigger.kind === 'deadline') {
       return user.deletion_scheduled_for !== null && user.deletion_scheduled_for <= now;
+    }
+
+    if (trigger.kind === 'restore') {
+      return user.created_at <= trigger.deletedAt;
     }
 
     const [session] = await lockRows(manager, AccountDeletionSession, [trigger.sessionId], 'exclusive');

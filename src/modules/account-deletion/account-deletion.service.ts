@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { DataSource, type EntityManager } from 'typeorm';
 
 import { AccountDeletionSession } from '@entities/account-deletion-session.entity';
@@ -12,6 +12,7 @@ import { DELETION_GRACE_PERIOD_MS, DELETION_SESSION_TTL_MS } from './account-del
 import { hashDeletionToken, isDeletionTokenShaped, newDeletionToken } from './account-deletion-tokens';
 import { readDeletionImpact } from './deletion-impact';
 import { AccountFinalizer } from './account-finalizer';
+import { AccountNotificationDelivery, enqueueAccountNotification } from './account-notifications';
 import type { CreateDeletionSessionDto, RequestAccountDeletionDto } from './dto/account-deletion-requests.dto';
 import type {
   AccountDeletionStatus,
@@ -28,10 +29,13 @@ type Resolved =
 
 @Injectable()
 export class AccountDeletionService {
+  private readonly logger = new Logger(AccountDeletionService.name);
+
   constructor(
     private readonly dataSource: DataSource,
     private readonly usersService: UsersService,
     private readonly finalizer: AccountFinalizer,
+    private readonly notifications: AccountNotificationDelivery,
   ) {}
 
   // Locks: user (S), then the new session, so the password compared is
@@ -110,7 +114,9 @@ export class AccountDeletionService {
       throw new ApiException('ACCOUNT_DELETION_CANCEL_CLOSED', HttpStatus.CONFLICT);
     }
 
+    let cancelled = false;
     const accessToken = await runWriteTransaction(this.dataSource, async (manager) => {
+      cancelled = false;
       const locked = await this.lockSession(manager, resolved.session);
 
       if (!locked) {
@@ -139,18 +145,25 @@ export class AccountDeletionService {
       await manager
         .getRepository(AccountDeletionSession)
         .update(session.id, { cancelled_at: now, auth_version: authVersion });
+      await enqueueAccountNotification(manager, 'deletion_cancelled', user, now);
+      cancelled = true;
 
       return this.usersService.issueAccessToken(Object.assign(user, { auth_version: authVersion }));
     });
+
+    if (cancelled) {
+      this.logger.log(`Account ${resolved.user.id} cancelled its deletion`);
+      this.notifications.deliverSoon();
+    }
 
     return { access_token: accessToken, status: await this.status(token) };
   }
 
   // Ends every access token and every other deletion session; this one
   // moves to the new version. Locks: user (X), session (X), the user's
-  // password reset challenges (X).
+  // password reset challenges (X), then queues the email.
   private async schedule(found: AccountDeletionSession): Promise<void> {
-    await runWriteTransaction(this.dataSource, async (manager) => {
+    const scheduled = await runWriteTransaction(this.dataSource, async (manager) => {
       const locked = await this.lockSession(manager, found);
 
       if (locked?.session.cancelled_at) {
@@ -158,20 +171,29 @@ export class AccountDeletionService {
       }
 
       if (!locked || locked.user.deletion_scheduled_for !== null) {
-        return;
+        return false;
       }
 
       const { user, session } = locked;
       const now = new Date();
       const authVersion = user.auth_version + 1;
+      const deadline = new Date(now.getTime() + DELETION_GRACE_PERIOD_MS);
       await manager.getRepository(User).update(user.id, {
         deletion_requested_at: now,
-        deletion_scheduled_for: new Date(now.getTime() + DELETION_GRACE_PERIOD_MS),
+        deletion_scheduled_for: deadline,
         auth_version: authVersion,
       });
       await manager.getRepository(AccountDeletionSession).update(session.id, { auth_version: authVersion });
       await endPasswordResetChallenges(manager, user.id, now);
+      await enqueueAccountNotification(manager, 'deletion_scheduled', user, now, deadline);
+
+      return true;
     });
+
+    if (scheduled) {
+      this.logger.log(`Account ${found.user_id} scheduled for deletion`);
+      this.notifications.deliverSoon();
+    }
   }
 
   private async resolve(manager: EntityManager, token: string | undefined, now: Date): Promise<Resolved> {

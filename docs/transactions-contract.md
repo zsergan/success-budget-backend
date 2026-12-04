@@ -641,9 +641,9 @@ them in the order above, so two writes never wait on each other crosswise:
 | Password change                                                             | user (X), the user's password reset challenges (X)                                                                  |
 | Wrong password counted (password change, deletion session)                  | user (X)                                                                                                            |
 | Account deletion session create                                             | user (S), the new session                                                                                           |
-| Account deletion schedule                                                   | user (X), deletion session (X), the user's password reset challenges (X)                                            |
-| Account deletion cancel                                                     | user (X), deletion session (X)                                                                                      |
-| Account final deletion (immediate and due)                                  | member rows of the account's spaces (X, asc), spaces (X, asc), set checked; invitations to its address (X, asc); idempotency keys of or naming it (X); user (X); deletion session (X); memberships checked again |
+| Account deletion schedule                                                   | user (X), deletion session (X), the user's password reset challenges (X), the user's queued emails (X)              |
+| Account deletion cancel                                                     | user (X), deletion session (X), the user's queued emails (X)                                                        |
+| Account final deletion (immediate and due)                                  | member rows of the account's spaces (X, asc), spaces (X, asc), set checked; invitations to its address (X, asc); idempotency keys of or naming it (X); user (X); deletion session (X); memberships checked again; the user's queued emails (X) |
 | Category catalog migration (maintenance)                                    | spaces (X, ascending id), categories (X), limit links (X), then the rows it rewrites                                |
 | TestFlight account provisioning (maintenance)                               | the new rows only; a concurrent run waits on the user's email key                                                   |
 

@@ -17,7 +17,7 @@ UTC with milliseconds (`2026-12-03T10:15:00.000Z`).
 | `POST /users/password-change`                                | implemented |
 | Deletion sessions, status, scheduling, cancellation          | implemented |
 | Final deletion (immediate and the due-deletion job)          | implemented |
-| Lifecycle emails, `/delete-account` page, backup reconciling | planned     |
+| Lifecycle emails, `/delete-account` page, backup reconciling | implemented |
 
 ## Lifecycle
 
@@ -427,10 +427,14 @@ Sent after the change commits, to the account's address:
 | Cancelled | that the account stays and the user must sign in again                     |
 | Deleted   | that the account and its data are deleted, and what stays in shared spaces |
 
-An email that fails is retried for up to 72 hours; a failure never undoes
-the change. A cancelled deletion does not recall the "scheduled" email
-already sent, so the emails can arrive out of order; the newest is the
-truth, and `status` is authoritative.
+An email that fails is retried (after 1, 5 and 30 minutes, then 2 hours;
+5 attempts) for up to 72 hours, then dropped; a failure never undoes the
+change. A "scheduled" email still unsent when the deletion is cancelled is
+not sent, and nothing unsent is sent once the account is deleted. An email
+already handed to the mail server cannot be recalled, so the emails can
+arrive out of order; the newest is the truth, and `status` is
+authoritative. The address is kept only in the queued email and removed
+when it is sent, given up or dropped.
 
 ## Web page
 
@@ -439,7 +443,11 @@ to. It verifies the email and password, shows the status and impact, and
 offers the same `seven_days`/`immediate` choice, cancellation and password
 recovery (the [password reset](password-reset-contract.md) routes). It
 calls only the routes above, from the same origin; the deletion session
-lives in the page's memory and never in a URL or storage.
+lives in the page's memory and never in a URL or storage. Its forms post
+nothing without JavaScript (`method="post"`, handled by the script), so a
+password never lands in a URL either. The page forgets the session when it
+expires or when the tab closes. `Content-Security-Policy` allows scripts
+from the same origin only.
 
 ## Error codes
 
@@ -488,6 +496,14 @@ cancelled the deletion), `account_deleted_at` and `receipt_expires_at` (set
 when the account is deleted; the row is then a receipt without a user).
 Rows are purged after they expire.
 
+`account_notifications` (`AddAccountDeletionRecords1791900000000`) is the
+outbox of the emails above: kind, `user_id` (no foreign key: the deletion
+email outlives the account), address, the deadline for "scheduled", retry
+state and `expires_at` (72 hours). A row is deleted once its email is sent,
+given up or expired. `deleted_accounts` keeps the id and deletion time of
+every deleted account, nothing else, to
+[reconcile a restored backup](deployment.md#restoring-after-account-deletions).
+
 A session is valid while it is not expired, its user exists and the user's
 `auth_version` still equals the session's. Every event that ends sessions
 increments `users.auth_version`: password change and reset, scheduling
@@ -500,15 +516,15 @@ account.
 
 Part of the [lock order table](transactions-contract.md#one-db-transaction-per-write):
 
-| Operation               | Locks, in order                                                                                                                                                                                                                                                            |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Profile name update     | user (X)                                                                                                                                                                                                                                                                   |
-| Password change         | user (X), the user's password reset challenges (X)                                                                                                                                                                                                                         |
-| Wrong password counted  | user (X)                                                                                                                                                                                                                                                                   |
-| Deletion session create | user (S), then the new session                                                                                                                                                                                                                                             |
-| Deletion schedule       | user (X), session (X), the user's password reset challenges (X)                                                                                                                                                                                                            |
-| Deletion cancel         | user (X), session (X)                                                                                                                                                                                                                                                      |
-| Final deletion          | member rows of the account's spaces (X, ascending id), spaces (X, ascending id), set checked; invitations to the address (X, ascending id); idempotency keys of the account or naming it (X); user (X); the deletion session (X) when immediate; memberships checked again |
+| Operation               | Locks, in order                                                                                                                                                                                                                                                                                               |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Profile name update     | user (X)                                                                                                                                                                                                                                                                                                      |
+| Password change         | user (X), the user's password reset challenges (X)                                                                                                                                                                                                                                                            |
+| Wrong password counted  | user (X)                                                                                                                                                                                                                                                                                                      |
+| Deletion session create | user (S), then the new session                                                                                                                                                                                                                                                                                |
+| Deletion schedule       | user (X), session (X), the user's password reset challenges (X), the user's queued emails (X)                                                                                                                                                                                                                 |
+| Deletion cancel         | user (X), session (X), the user's queued emails (X)                                                                                                                                                                                                                                                           |
+| Final deletion          | member rows of the account's spaces (X, ascending id), spaces (X, ascending id), set checked; invitations to the address (X, ascending id); idempotency keys of the account or naming it (X); user (X); the deletion session (X) when immediate; memberships checked again; then the user's queued emails (X) |
 
 ### Due-deletion job
 
@@ -522,3 +538,10 @@ next run. A cancellation that commits before finalization locks the user
 wins; once finalization holds the user, cancellation waits and then gets
 `ACCOUNT_DELETION_CANCEL_CLOSED`. The same job purges expired sessions and
 receipts.
+
+The emails go out through `AccountNotificationDelivery`: right after the
+change commits and every 30 seconds. An attempt claims a row with a
+conditional update and a 2-minute lease, sends with no transaction open,
+and then deletes the row or sets its next attempt, only while the row is
+still its own; a crash mid-send repeats the email. Logs carry the row id
+and kind, never the address.

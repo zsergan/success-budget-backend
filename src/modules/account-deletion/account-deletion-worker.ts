@@ -75,7 +75,6 @@ export class AccountDeletionWorker implements OnApplicationBootstrap, OnModuleDe
         try {
           if ((await this.finalizer.finalize(id, { kind: 'deadline' })) === 'deleted') {
             deleted++;
-            this.logger.log(`Deleted account ${id} at its deadline`);
           }
         } catch (error) {
           this.logger.warn(`Could not delete account ${id}, will retry: ${reason(error)}`);

@@ -17,6 +17,7 @@ import { ConfirmationCodesModule } from '@modules/confirmation-codes/confirmatio
 import { LimitsModule } from '@modules/limits/limits.module';
 import { SpacesModule } from '@modules/spaces/spaces.module';
 import { InvitePageModule } from '@modules/invite-page/invite-page.module';
+import { DeleteAccountPageModule } from '@modules/delete-account-page/delete-account-page.module';
 import { StatisticsModule } from '@modules/statistics/statistics.module';
 import { HealthModule } from '@modules/health/health.module';
 import { PasswordResetModule } from '@modules/password-reset/password-reset.module';
@@ -50,6 +51,7 @@ import { SchemaCheck } from './database/schema-check';
     LimitsModule,
     SpacesModule,
     InvitePageModule,
+    DeleteAccountPageModule,
     StatisticsModule,
     RetiredRoutesModule,
   ],

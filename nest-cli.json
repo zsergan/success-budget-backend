@@ -5,6 +5,9 @@
   "compilerOptions": {
     "deleteOutDir": true,
     "plugins": ["@nestjs/swagger"],
-    "assets": [{ "include": "modules/invite-page/public/*", "watchAssets": true }]
+    "assets": [
+      { "include": "modules/invite-page/public/*", "watchAssets": true },
+      { "include": "modules/delete-account-page/public/*", "watchAssets": true }
+    ]
   }
 }
