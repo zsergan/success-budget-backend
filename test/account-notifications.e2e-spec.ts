@@ -165,6 +165,38 @@ describe('Account lifecycle emails, backup reconciliation and the deletion page 
       expect(await outbox(user.userId)).toEqual([]);
     });
 
+    it('drops an unsent cancellation email when the deletion is scheduled again', async () => {
+      mailFails(false);
+      const other = await account('reschedule-other');
+      await requestDeletion(await openSession(other.email), 'seven_days').expect(200);
+      const user = await account('reschedule');
+      const first = await openSession(user.email);
+      await requestDeletion(first, 'seven_days').expect(200);
+      await cancel(first).expect(200);
+      await delivery.settle();
+      expect(await outbox(user.userId)).toEqual([expect.objectContaining({ kind: 'deletion_cancelled', attempts: 1 })]);
+
+      const rescheduled = await requestDeletion(await openSession(user.email), 'seven_days').expect(200);
+      await delivery.settle();
+      const queued = await outbox(user.userId);
+      expect(queued).toEqual([expect.objectContaining({ kind: 'deletion_scheduled' })]);
+
+      jest.restoreAllMocks();
+      mailWorks();
+      const later = new Date(Date.now() + 61_000);
+      await expect(delivery.attempt(queued[0].id, later)).resolves.toBe('sent');
+
+      expect(sent).toEqual([
+        expect.objectContaining({
+          kind: 'deletion_scheduled',
+          to: user.email,
+          deadline: new Date(rescheduled.body.scheduled_for),
+        }),
+      ]);
+      expect(await outbox(user.userId)).toEqual([]);
+      expect(await outbox(other.userId)).toEqual([expect.objectContaining({ kind: 'deletion_scheduled' })]);
+    });
+
     it('confirms a completed deletion, and keeps only the id and time of the account', async () => {
       mailWorks();
       const user = await account('deleted');

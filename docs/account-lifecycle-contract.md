@@ -433,7 +433,8 @@ Sent after the change commits, to the account's address:
 An email that fails is retried (after 1, 5 and 30 minutes, then 2 hours;
 5 attempts) for up to 72 hours, then dropped; a failure never undoes the
 change. A "scheduled" email still unsent when the deletion is cancelled is
-not sent, and nothing unsent is sent once the account is deleted. An email
+not sent, nor is a "cancelled" email still unsent when the deletion is
+scheduled again, and nothing unsent is sent once the account is deleted. An email
 already handed to the mail server cannot be recalled, so the emails can
 arrive out of order; the newest is the truth, and `status` is
 authoritative. The address is kept only in the queued email and removed

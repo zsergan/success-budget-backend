@@ -30,12 +30,15 @@ describe('enqueueAccountNotification', () => {
 
   beforeEach(() => jest.resetAllMocks());
 
-  it('queues a scheduling email with its deadline for 72 hours', async () => {
+  it('queues a scheduling email with its deadline for 72 hours, dropping an unsent cancellation', async () => {
     const deadline = new Date('2026-12-10T10:00:00.000Z');
 
     await enqueueAccountNotification(manager, 'deletion_scheduled', { id: 3, email: 'a@b.com' }, now, deadline);
 
-    expect(repository.delete).not.toHaveBeenCalled();
+    expect(repository.delete).toHaveBeenCalledWith({
+      user_id: 3,
+      kind: expect.objectContaining({ value: ['deletion_cancelled'] }),
+    });
     expect(repository.insert).toHaveBeenCalledWith({
       kind: 'deletion_scheduled',
       user_id: 3,

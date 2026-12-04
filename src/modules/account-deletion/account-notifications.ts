@@ -16,10 +16,11 @@ import { ACCOUNT_NOTIFICATION } from './account-deletion.constants';
 const { MAX_ATTEMPTS, RETRY_DELAYS_MS, LEASE_MS, DELIVERY_WINDOW_MS, POLL_INTERVAL_MS, POLL_BATCH } =
   ACCOUNT_NOTIFICATION;
 
-// Emails a later transition makes wrong: an unsent "scheduled" after a
-// cancellation, anything unsent once the account is deleted.
+// Emails a later transition makes wrong: an unsent "cancelled" after a new
+// schedule, an unsent "scheduled" after a cancellation, anything unsent once
+// the account is deleted.
 const SUPERSEDES: Record<AccountNotificationKind, AccountNotificationKind[]> = {
-  deletion_scheduled: [],
+  deletion_scheduled: ['deletion_cancelled'],
   deletion_cancelled: ['deletion_scheduled'],
   account_deleted: ['deletion_scheduled', 'deletion_cancelled', 'account_deleted'],
 };
