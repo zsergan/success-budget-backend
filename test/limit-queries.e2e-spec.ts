@@ -271,7 +271,7 @@ describe('Limit summary queries against a real database (e2e)', () => {
       const spaceId = await createSpace();
       const otherSpaceId = await createSpace();
       const userId = await createUserWithMembership(spaceId);
-      const req: AuthedRequest = { user: { id: userId } };
+      const req: AuthedRequest = { user: { id: userId, authVersion: 1 } };
 
       const valid = await createCategory(spaceId, TransactionType.EXPENSE, { name: 'Valid' });
       const systemCategory = await createCategory(spaceId, TransactionType.EXPENSE, {

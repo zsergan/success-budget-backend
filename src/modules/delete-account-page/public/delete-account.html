@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <title>Delete your account - Success Budget</title>
+    <link rel="stylesheet" href="/delete-account/assets/delete-account.css">
+    <script src="/delete-account/assets/delete-account.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <p class="brand">Success Budget</p>
+      <h1>Delete your Success Budget account</h1>
+      <noscript><p class="notice">This page needs JavaScript. You can also delete your account in the app: Profile, Account settings, Delete account.</p></noscript>
+      <p id="error" class="notice error" role="alert" hidden></p>
+      <p id="info" class="notice" role="status" hidden></p>
+
+      <section id="sign-in" hidden>
+        <p>Sign in with the email and password of your account to delete it, to see a scheduled deletion or to cancel it. You do not need the app.</p>
+        <form id="sign-in-form" method="post" autocomplete="on">
+          <label>Email <input id="sign-in-email" name="email" type="email" autocomplete="username" required maxlength="255"></label>
+          <label>Password <input id="sign-in-password" name="password" type="password" autocomplete="current-password" required></label>
+          <button type="submit">Continue</button>
+        </form>
+        <button id="forgot" class="link" type="button">Forgot your password?</button>
+      </section>
+
+      <section id="reset" hidden>
+        <h2>Reset your password</h2>
+        <p>Resetting the password does not cancel or delay a scheduled deletion.</p>
+        <form id="reset-request-form" method="post">
+          <label>Email <input id="reset-email" name="email" type="email" autocomplete="username" required maxlength="255"></label>
+          <button type="submit">Email me a code</button>
+        </form>
+        <form id="reset-verify-form" method="post" hidden>
+          <p id="reset-sent">If an account uses this address, we sent it a six-digit code.</p>
+          <label>Code <input id="reset-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+          <button type="submit">Check the code</button>
+        </form>
+        <form id="reset-complete-form" method="post" hidden>
+          <label>New password <input id="reset-password" name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+          <p class="hint">At least 8 characters, with a Latin letter and a digit.</p>
+          <button type="submit">Set the new password</button>
+        </form>
+        <button id="reset-back" class="link" type="button">Back to sign-in</button>
+      </section>
+
+      <section id="active" hidden>
+        <h2>What deletion does</h2>
+        <div id="deleted-spaces-block">
+          <p>These spaces have no other members. They are deleted with everything in them:</p>
+          <ul id="deleted-spaces"></ul>
+        </div>
+        <div id="kept-spaces-block">
+          <p>These spaces have other members. They stay; your records there show as made by a deleted member, without your name or notes:</p>
+          <ul id="kept-spaces"></ul>
+        </div>
+        <form id="request-form" method="post">
+          <fieldset>
+            <legend>When</legend>
+            <label class="choice"><input type="radio" name="mode" value="seven_days" checked> In 7 days. You are signed out now and can cancel until then.</label>
+            <label class="choice"><input type="radio" name="mode" value="immediate"> Now. This cannot be undone.</label>
+          </fieldset>
+          <label class="choice"><input id="request-confirm" type="checkbox" required> I understand that my account and the data above are deleted permanently.</label>
+          <button class="danger" type="submit">Delete my account</button>
+        </form>
+      </section>
+
+      <section id="pending" hidden>
+        <h2>Deletion is scheduled</h2>
+        <p>Your account will be deleted on <strong id="pending-deadline"></strong> (<span id="pending-deadline-utc"></span>). Until then you cannot sign in to the app.</p>
+        <button id="cancel" type="button">Cancel the deletion</button>
+      </section>
+
+      <section id="finalizing" hidden>
+        <h2>Your account is being deleted</h2>
+        <p>The time to cancel has passed. The deletion completes within a few minutes.</p>
+      </section>
+
+      <section id="deleted" hidden>
+        <h2>Your account was deleted</h2>
+        <p>Your account and the spaces where you were the only member are gone. You can create a new account with the same email at any time.</p>
+      </section>
+
+      <section id="cancelled" hidden>
+        <h2>Deletion cancelled</h2>
+        <p>Your account stays as it was. Open the app and sign in again.</p>
+      </section>
+
+      <p id="session-note" class="hint" hidden>For your security this page forgets your sign-in when you close it, and after 15 minutes.</p>
+    </main>
+  </body>
+</html>

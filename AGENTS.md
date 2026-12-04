@@ -139,7 +139,8 @@ specs locally.
 
 - `docs/transactions-contract.md`, `docs/transactions-v2-contract.md`,
   `docs/statistics-contract.md`, `docs/type-contract.md`,
-  `docs/password-reset-contract.md` and `docs/invitations-contract.md` are
+  `docs/password-reset-contract.md`, `docs/invitations-contract.md` and
+  `docs/account-lifecycle-contract.md` are
   the source of truth for the mobile client.
   Change them in the same PR as the behavior they describe, and keep the
   contract e2e specs (`test/api-contract.e2e-spec.ts`,

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { createTransport, type Transporter } from 'nodemailer';
 
 import type { EnvironmentVariables } from '@config/env.validation';
+import { type AccountLifecycleEmail, renderAccountLifecycleEmail } from './account-lifecycle-email';
 import { renderSpaceInviteEmail, type SpaceInviteEmailDetails } from './space-invite-email';
 
 // Bounded, so a hung SMTP server fails an attempt well within its delivery
@@ -112,6 +113,17 @@ export class MailService {
 
     try {
       await this.transporter.sendMail({ from: this.from, to: details.to, subject, text, html });
+    } catch (error) {
+      throw toMailDeliveryError(error);
+    }
+  }
+
+  // Throws MailDeliveryError; the account notification outbox retries.
+  async sendAccountLifecycleEmail(email: AccountLifecycleEmail): Promise<void> {
+    const { subject, text, html } = renderAccountLifecycleEmail(email);
+
+    try {
+      await this.transporter.sendMail({ from: this.from, to: email.to, subject, text, html });
     } catch (error) {
       throw toMailDeliveryError(error);
     }

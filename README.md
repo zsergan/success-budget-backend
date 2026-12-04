@@ -18,11 +18,12 @@ A modular NestJS app - one module per domain area, each with its own
 controller/service/DTOs. All routes are protected by a global JWT guard by
 default (`src/shared/guards/jwt-auth.guard.ts`); a `@Public()` decorator
 opts specific handlers out (registration, login, email verification,
-password reset, currencies, health check, the invitation page).
+password reset, account deletion, currencies, health check, the invitation
+and account deletion pages).
 
 | Module                | Purpose                                                              |
 | ---------------------- | --------------------------------------------------------------------- |
-| `users`                | Registration, email verification, login, profile                    |
+| `users`                | Registration, email verification, login, profile, name and password change |
 | `spaces`               | Shared/personal budget spaces - membership, emailed invitations, single space-level currency the owner can change (relabels amounts, no conversion) |
 | `transactions`         | Income/expense entries of a space, with an author and an assignment (`/api/v2`) |
 | `transaction-queries`  | The reads behind history, statistics and limits (internal)          |
@@ -32,12 +33,15 @@ password reset, currencies, health check, the invitation page).
 | `limits`               | Monthly spending limits, per category or overall                    |
 | `currencies`           | Read-only list of supported currencies (public)                     |
 | `password-reset`       | Password reset by emailed code; ends every session of the account   |
+| `account-deletion`     | Deletion sessions, scheduling, cancellation, final deletion, the due-deletion job and lifecycle emails (public, own token) |
 | `confirmation-codes`   | Email verification codes (internal service, no controller)          |
 | `health`               | `/health` liveness/readiness check for deployment tooling (public)  |
 | `invite-page`          | `/invite` fallback page and `apple-app-site-association`, outside `/api` (public) |
+| `delete-account-page`  | `/delete-account` page to manage account deletion without the app, outside `/api` (public) |
 
 All API routes are prefixed with `/api` and URI-versioned (only the
-invitation page and the association file are served outside it), e.g.
+invitation and account deletion pages and the association file are served
+outside it), e.g.
 `/api/v1/users/register`. Transactions, statistics, categories, and limits
 are all scoped under the space they belong to, e.g.
 `/api/v2/spaces/:spaceId/transactions` - every user gets a personal space
@@ -50,6 +54,10 @@ their space directly, with the user who created them and an assignment to a
 member, the whole space or nobody. Wallets and the `/api/v1` transaction and
 statistics routes were removed (Release B; they answer `410`); see
 [`docs/transactions-v2-contract.md`](docs/transactions-v2-contract.md).
+
+Profile editing, password change and account deletion (immediate, or in
+seven days with cancellation) are described in
+[`docs/account-lifecycle-contract.md`](docs/account-lifecycle-contract.md).
 
 ## Breaking changes
 

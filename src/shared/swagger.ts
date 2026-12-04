@@ -7,3 +7,7 @@ export const nullableObject = (model: Type<unknown>, description?: string): ApiP
   anyOf: [{ $ref: getSchemaPath(model) }, { type: 'object', nullable: true, enum: [null] }],
   description,
 });
+
+export const RETRY_AFTER_HEADER = {
+  'Retry-After': { description: 'Seconds to wait before trying again.', schema: { type: 'integer', minimum: 1 } },
+};

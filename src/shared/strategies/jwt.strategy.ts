@@ -4,12 +4,12 @@ import { ConfigService } from '@nestjs/config';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 
 import { UsersService } from '@modules/users/users.service';
-import type { AccessTokenPayload } from '@shared/types';
+import type { AccessTokenPayload, AuthedRequest } from '@shared/types';
 import type { EnvironmentVariables } from '@config/env.validation';
 
 // users.auth_version starts here, so tokens issued before versioning stay
 // valid until the account's first password reset
-const UNVERSIONED_TOKEN_VERSION = 1;
+export const UNVERSIONED_TOKEN_VERSION = 1;
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -24,13 +24,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(payload: AccessTokenPayload) {
-    const authVersion = await this.usersService.findAuthVersion(payload.id);
+  async validate(payload: AccessTokenPayload): Promise<AuthedRequest['user']> {
+    const authVersion = await this.usersService.findSessionVersion(payload.id);
+    const tokenVersion = payload.ver ?? UNVERSIONED_TOKEN_VERSION;
 
-    if (authVersion === null || (payload.ver ?? UNVERSIONED_TOKEN_VERSION) !== authVersion) {
+    if (authVersion === null || tokenVersion !== authVersion) {
       throw new UnauthorizedException();
     }
 
-    return { id: payload.id };
+    return { id: payload.id, authVersion: tokenVersion };
   }
 }

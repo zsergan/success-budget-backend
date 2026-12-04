@@ -1,11 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
-import { HttpException } from '@nestjs/common';
+import { HttpException, UnauthorizedException } from '@nestjs/common';
 import { DataSource, QueryFailedError, Repository } from 'typeorm';
 import * as jwt from 'jsonwebtoken';
 
-import { UsersService } from './users.service';
+import { UsersService, assertCurrentSession } from './users.service';
 import { User } from '@entities/user.entity';
 import { Category } from '@entities/category.entity';
 import { Space } from '@entities/space.entity';
@@ -563,6 +563,37 @@ describe('UsersService', () => {
         );
       });
 
+      it('tells a pending account its deadline instead of signing a token', async () => {
+        const scheduledFor = new Date('2026-12-10T10:15:00.000Z');
+        repository.findOne.mockResolvedValue(
+          buildUser({
+            id: 3,
+            password: 'hashed',
+            email_verified: 1,
+            auth_version: 4,
+            deletion_scheduled_for: scheduledFor,
+          }),
+        );
+
+        const refusal = await service.login({ email: 'a@b.com', password: 'right' }).catch((error: unknown) => error);
+
+        expect(refusal).toBeInstanceOf(HttpException);
+        expect((refusal as HttpException).getStatus()).toBe(403);
+        expect((refusal as HttpException).getResponse()).toMatchObject({
+          code: 'ACCOUNT_DELETION_PENDING',
+          scheduled_for: scheduledFor,
+        });
+        expect(dataSource.transaction).not.toHaveBeenCalled();
+      });
+
+      it('refuses with the deadline when deletion was requested after the check', async () => {
+        lockedUser.getOne.mockResolvedValue({ ...user, auth_version: 5, deletion_scheduled_for: new Date() });
+
+        await expect(service.login({ email: 'a@b.com', password: 'right' })).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'ACCOUNT_DELETION_PENDING' }),
+        });
+      });
+
       it('refuses when the user was deleted after the check', async () => {
         lockedUser.getOne.mockResolvedValue(null);
 
@@ -613,18 +644,41 @@ describe('UsersService', () => {
     });
   });
 
-  describe('findAuthVersion', () => {
-    it('reads only the auth version of the user', async () => {
+  describe('findSessionVersion', () => {
+    it('reads only the auth version and the deletion schedule of the user', async () => {
       repository.findOne.mockResolvedValue(buildUser({ id: 1, auth_version: 3 }));
 
-      await expect(service.findAuthVersion(1)).resolves.toBe(3);
-      expect(repository.findOne).toHaveBeenCalledWith({ select: { id: true, auth_version: true }, where: { id: 1 } });
+      await expect(service.findSessionVersion(1)).resolves.toBe(3);
+      expect(repository.findOne).toHaveBeenCalledWith({
+        select: { id: true, auth_version: true, deletion_scheduled_for: true },
+        where: { id: 1 },
+      });
     });
 
     it('returns null for a user that no longer exists', async () => {
       repository.findOne.mockResolvedValue(null);
 
-      await expect(service.findAuthVersion(1)).resolves.toBeNull();
+      await expect(service.findSessionVersion(1)).resolves.toBeNull();
+    });
+
+    it('returns null while the deletion of the account is pending', async () => {
+      repository.findOne.mockResolvedValue(buildUser({ id: 1, deletion_scheduled_for: new Date() }));
+
+      await expect(service.findSessionVersion(1)).resolves.toBeNull();
+    });
+  });
+
+  describe('assertCurrentSession', () => {
+    it('accepts the account at the version the token carries', () => {
+      expect(() => assertCurrentSession(buildUser({ auth_version: 2 }), 2)).not.toThrow();
+    });
+
+    it.each([
+      ['a deleted account', null],
+      ['a newer version', buildUser({ auth_version: 3 })],
+      ['a pending deletion', buildUser({ auth_version: 2, deletion_scheduled_for: new Date() })],
+    ])('refuses %s with 401', (_case, user) => {
+      expect(() => assertCurrentSession(user, 2)).toThrow(UnauthorizedException);
     });
   });
 

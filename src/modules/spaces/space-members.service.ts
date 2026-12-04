@@ -5,7 +5,7 @@ import { DataSource, Repository } from 'typeorm';
 import { SpaceMember } from '@entities/space-member.entity';
 import { SpaceInviteEmailStatus, SpaceRole } from '@shared/enums';
 import type { WithRelations } from '@shared/types';
-import { runWriteTransaction, withRelations } from '@shared/utils';
+import { pickSuccessor, runWriteTransaction, withRelations } from '@shared/utils';
 import { ApiException } from '@shared/api.exception';
 import { SpaceAccessService } from '@modules/space-access/space-access.service';
 import { SpacesService } from './spaces.service';
@@ -23,6 +23,8 @@ export interface SpaceMemberView {
   name: string | null;
   email: string;
   role: SpaceRole | null;
+  // when the membership started; null for invite rows
+  joined_at: Date | null;
   can_remove: boolean;
   // invitation rows only; null/false on member rows
   email_status: SpaceInviteEmailStatus | null;
@@ -66,6 +68,7 @@ export class SpaceMembersService {
       name: member.user.name,
       email: member.user.email,
       role: member.role,
+      joined_at: member.created_at,
       can_remove: isOwner && member.user_id !== userId,
       email_status: null,
       can_resend: false,
@@ -85,6 +88,7 @@ export class SpaceMembersService {
         name: null,
         email: invite.email,
         role: null,
+        joined_at: null,
         can_remove: isOwner,
         email_status,
         can_resend: isOwner && email_status !== SpaceInviteEmailStatus.SENDING && resend_after_seconds === 0,
@@ -125,9 +129,7 @@ export class SpaceMembersService {
         return;
       }
 
-      const [successor] = members
-        .filter((member) => member.id !== actor.id)
-        .sort((a, b) => a.created_at.getTime() - b.created_at.getTime() || a.id - b.id);
+      const successor = pickSuccessor(members, actor.user_id);
 
       if (!successor) {
         await this.spacesService.removeOwned(manager, locked);

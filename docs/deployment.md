@@ -165,6 +165,25 @@ link opens the app) and without it (the page opens; Open in Success Budget
 appears). `assetlinks.json` stays `404` until the Android package and
 signing certificate fingerprints are confirmed.
 
+### Account deletion page and emails
+
+`/delete-account` and `/delete-account/assets/*` are served by the app
+outside `/api/v1`, like `/invite`. `${PUBLIC_WEB_ORIGIN}/delete-account` is
+the account deletion URL for Google Play (App content → Data safety →
+Delete account URL) and the link in the lifecycle emails; it works without
+the app. After a deploy, check from outside:
+
+```bash
+curl -sSI "$HOST/delete-account" | grep -iE '^HTTP|content-type|content-security'   # 200 text/html, script-src 'self'
+```
+
+Then, with a test account, sign in on the page, schedule a deletion,
+cancel it, and check the two emails. Lifecycle emails use the same SMTP
+settings as the confirmation codes; each instance runs the email queue and
+the due-deletion job, so nothing else is scheduled. A queued email that
+cannot be sent within 72 hours is dropped and logged
+(`AccountNotificationDelivery`).
+
 ## Deploy procedure
 
 1. **Build the image** (from CI or locally):
@@ -1100,6 +1119,28 @@ That ends the pause.
 - Keep the backup of step 3 and `<database>_rollback` until that decision
   is no longer needed.
 
+### Rolling out account lifecycle
+
+The [account lifecycle contract](account-lifecycle-contract.md):
+`AddAccountLifecycle1791800000000` and
+`AddAccountDeletionRecords1791900000000` only add columns and tables;
+existing accounts keep an unknown `password_changed_at`. Every existing
+response keeps its fields, so the release is safe for current app builds.
+
+Order:
+
+1. Back up, run both migrations and deploy the backend with the usual
+   [deploy procedure](#deploy-procedure).
+2. Check `/delete-account` and the emails
+   ([above](#account-deletion-page-and-emails)), and set the Google Play
+   deletion URL.
+3. Release the mobile build that uses the new routes only after this
+   backend serves production.
+
+Until that build ships, an account scheduled for deletion on the web page
+gets `403 ACCOUNT_DELETION_PENDING` from sign-in in the current app, which
+shows it as a failed sign-in; the page lets the user cancel.
+
 ### Schema check
 
 On boot the app compares the migrations compiled into its build
@@ -1215,6 +1256,60 @@ backup. Once a hosting provider is chosen, add here:
 - retention period for automatic backups
 - where they're stored (a different region/provider than the database
   itself, ideally)
+
+**Retention is not defined yet.** A deleted account stays in every backup
+taken before its deletion until that backup is deleted, so the retention
+period is also how long deleted data survives: choose it with that in
+mind, and state it in the privacy policy and the Google Play Data safety
+form before release.
+
+### Restoring after account deletions
+
+A backup holds accounts deleted after it was taken. Restoring it must not
+bring them back, and must not hand their ids to new accounts. Before the
+restored database serves traffic:
+
+1. Collect the deletions since the backup, from the lost database if it is
+   still readable:
+
+   ```sql
+   SELECT user_id, deleted_at FROM deleted_accounts WHERE deleted_at >= '<backup time, UTC>';
+   ```
+
+   otherwise from the app logs, where each deletion is a line
+   `Account <id> deleted (<trigger>)` with its timestamp. Write them as
+   `<user_id> <deleted_at in UTC>` lines to a file (`mysql -N` output
+   works as is).
+2. With the app stopped, against the restored database:
+
+   ```bash
+   node dist/database/reconcile-account-deletions.js deletions.txt   # npm run reconcile:account-deletions -- deletions.txt locally
+   ```
+
+   It deletes each listed account that the backup still holds and that
+   existed before its deletion time, with the same cleanup as a normal
+   deletion but without an email, removes the lifecycle emails the backup
+   still had queued for it (none is sent once the app starts), records it
+   in `deleted_accounts`, and moves the `users` id counter past the
+   highest listed id. An account created after the listed time is left
+   alone, its queued emails included. Running it twice changes nothing.
+3. Deletions cancelled after the backup are back to pending, and the
+   due-deletion job would delete them at their old deadline. Compare the
+   pending accounts of the restored database with the log lines
+   `Account <id> cancelled its deletion` since the backup, and clear each
+   one that was cancelled:
+
+   ```sql
+   SELECT id, deletion_scheduled_for FROM users WHERE deletion_scheduled_for IS NOT NULL;
+   UPDATE users SET deletion_requested_at = NULL, deletion_scheduled_for = NULL, auth_version = auth_version + 1 WHERE id = <id>;
+   ```
+
+   Accounts scheduled after the backup are active again in it; their users
+   can schedule again.
+4. Start the app.
+
+Keep application logs at least as long as backups, so step 1 works when
+the lost database cannot be read.
 
 ### A database to restore into
 

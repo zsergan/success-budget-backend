@@ -4,6 +4,7 @@ import helmet from 'helmet';
 
 import { HttpExceptionFilter } from '@shared/http-exception.filter';
 import type { EnvironmentVariables } from '@config/env.validation';
+import { DELETE_ACCOUNT_PAGE_ROUTES } from '@modules/delete-account-page/delete-account-page.controller';
 import { PUBLIC_PAGE_ROUTES } from '@modules/invite-page/invite-page.controller';
 
 /**
@@ -67,7 +68,7 @@ export function configureApp(app: INestApplication): void {
     .set('trust proxy', parseTrustProxy(configService.get('TRUST_PROXY', { infer: true })));
 
   app.use(helmet());
-  app.setGlobalPrefix('api', { exclude: PUBLIC_PAGE_ROUTES });
+  app.setGlobalPrefix('api', { exclude: [...PUBLIC_PAGE_ROUTES, ...DELETE_ACCOUNT_PAGE_ROUTES] });
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
   app.useGlobalPipes(
     new ValidationPipe({

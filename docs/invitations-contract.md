@@ -272,6 +272,7 @@ active invitations by creation). Every row gets three more keys:
     "name": "Zakhar",
     "email": "owner@example.com",
     "role": "owner",
+    "joined_at": "2026-03-02T09:00:00.000Z",
     "can_remove": false,
     "email_status": null,
     "can_resend": false,
@@ -284,6 +285,7 @@ active invitations by creation). Every row gets three more keys:
     "name": null,
     "email": "anna@example.com",
     "role": null,
+    "joined_at": null,
     "can_remove": true,
     "email_status": "failed",
     "can_resend": true,
@@ -291,6 +293,11 @@ active invitations by creation). Every row gets three more keys:
   }
 ]
 ```
+
+Every row also has `joined_at`: on a member row, when that membership
+started (a member who left and rejoined shows the latest join), never the
+account's registration date; `null` on an invitation row. See the
+[account lifecycle contract](account-lifecycle-contract.md#get-spacesidmembers).
 
 An invitation row always has `name: null` and `user_id: null`, also when
 an account with that email exists: the roster never looks up accounts by

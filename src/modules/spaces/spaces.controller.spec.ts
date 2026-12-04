@@ -15,7 +15,7 @@ describe('SpacesController', () => {
   let spaceMembersService: jest.Mocked<SpaceMembersService>;
   let spaceInvitesService: jest.Mocked<SpaceInvitesService>;
 
-  const req: AuthedRequest = { user: { id: 1 } };
+  const req: AuthedRequest = { user: { id: 1, authVersion: 1 } };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
